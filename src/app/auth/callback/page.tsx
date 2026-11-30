@@ -4,7 +4,7 @@ import * as React from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Loader2, ShieldCheck, AlertCircle, ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { exchangeKeycloakCodeForToken } from '@/lib/keycloak';
+import { exchangeKeycloakCodeForToken, getPKCECodeVerifier } from '@/lib/keycloak';
 import { getApiBaseUrl } from '@/services/portalService';
 import { useAppStore } from '@/store/use-app-store';
 
@@ -36,18 +36,13 @@ function AuthCallbackContent() {
       }
 
       try {
-        // 1. Retrieve code_verifier from sessionStorage or cookie
-        let verifier: string | undefined;
-        try {
-          verifier = sessionStorage.getItem('kc_code_verifier') || undefined;
-        } catch {
-          // ignore
-        }
-        if (!verifier && typeof document !== 'undefined') {
-          const match = document.cookie.match(/(?:^|;\s*)kc_code_verifier=([^;]*)/);
-          if (match) {
-            verifier = decodeURIComponent(match[1]);
-          }
+        // 1. Retrieve code_verifier from helper (sessionStorage, localStorage, or cookie)
+        const verifier = getPKCECodeVerifier();
+
+        if (!verifier) {
+          throw new Error(
+            'PKCE code verifier is missing. Please return to the login page and try signing in again.'
+          );
         }
 
         setStatusMessage('Exchanging authorization code for Keycloak token...');
@@ -125,6 +120,15 @@ function AuthCallbackContent() {
             // ignore
           }
         }
+
+        // Clean up PKCE verifier
+        try {
+          sessionStorage.removeItem('kc_code_verifier');
+          localStorage.removeItem('kc_code_verifier');
+        } catch {
+          // ignore
+        }
+        document.cookie = 'kc_code_verifier=; path=/; max-age=0; SameSite=Lax';
 
         router.replace(returnUrl);
       } catch (err: unknown) {

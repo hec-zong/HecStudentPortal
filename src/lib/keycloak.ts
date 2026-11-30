@@ -101,6 +101,33 @@ export function getKeycloakLoginUrl(options: {
   return `${issuerUrl}/protocol/openid-connect/auth?${params.toString()}`;
 }
 
+export function getPKCECodeVerifier(): string | undefined {
+  if (typeof window === 'undefined') return undefined;
+
+  try {
+    const sVal = sessionStorage.getItem('kc_code_verifier');
+    if (sVal) return sVal;
+  } catch {
+    // ignore
+  }
+
+  try {
+    const lVal = localStorage.getItem('kc_code_verifier');
+    if (lVal) return lVal;
+  } catch {
+    // ignore
+  }
+
+  if (typeof document !== 'undefined') {
+    const match = document.cookie.match(
+      /(?:^|;\s*)kc_code_verifier=([^;]*)/
+    );
+    if (match) return decodeURIComponent(match[1]);
+  }
+
+  return undefined;
+}
+
 export async function initiateKeycloakLogin(options?: {
   callbackUrl?: string;
   loginHint?: string;
@@ -111,11 +138,18 @@ export async function initiateKeycloakLogin(options?: {
   const verifier = generateRandomString(64);
   const challenge = await generateCodeChallenge(verifier);
 
-  // Store code_verifier in cookie and sessionStorage
+  // Store code_verifier in cookie, sessionStorage, and localStorage
   document.cookie = `kc_code_verifier=${encodeURIComponent(verifier)}; path=/; max-age=600; SameSite=Lax`;
   try {
     sessionStorage.setItem('kc_code_verifier', verifier);
     sessionStorage.setItem('kc_return_url', callbackUrl);
+  } catch {
+    // ignore
+  }
+
+  try {
+    localStorage.setItem('kc_code_verifier', verifier);
+    localStorage.setItem('kc_return_url', callbackUrl);
   } catch {
     // ignore
   }
@@ -146,16 +180,24 @@ export async function exchangeKeycloakCodeForToken(options: {
       ? `${window.location.origin}/auth/callback`
       : 'http://localhost:3001/auth/callback');
 
+  const resolvedVerifier =
+    options.codeVerifier || getPKCECodeVerifier() || '';
+
+  if (!resolvedVerifier) {
+    return {
+      success: false,
+      error:
+        'PKCE code verifier is missing. Please return to the login page and try signing in again.',
+    };
+  }
+
   const bodyParams = new URLSearchParams({
     grant_type: 'authorization_code',
     client_id: clientId,
     code: options.code,
     redirect_uri: redirectUri,
+    code_verifier: resolvedVerifier,
   });
-
-  if (options.codeVerifier) {
-    bodyParams.set('code_verifier', options.codeVerifier);
-  }
 
   try {
     const res = await fetch(`${issuerUrl}/protocol/openid-connect/token`, {

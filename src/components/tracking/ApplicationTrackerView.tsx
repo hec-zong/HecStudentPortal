@@ -51,7 +51,7 @@ type StatusFilterType =
   'ALL' | 'IN_PROCESS' | 'COMPLETED' | 'RESUBMIT' | 'ARCHIVED';
 
 export function ApplicationTrackerView({
-  initialApplicationId = '#APP-2024-9981',
+  initialApplicationId = '',
   isJustSubmitted = false,
 }: ApplicationTrackerViewProps) {
   const router = useRouter();
@@ -65,7 +65,7 @@ export function ApplicationTrackerView({
   const [activeAppDetail, setActiveAppDetail] =
     React.useState<ApplicationDetail | null>(null);
   const isLoadingDetail =
-    !activeAppDetail || activeAppDetail.id !== selectedAppId;
+    Boolean(selectedAppId) && (!activeAppDetail || activeAppDetail.id !== selectedAppId);
 
   // Filters & Search
   const [statusFilter, setStatusFilter] =
@@ -95,8 +95,13 @@ export function ApplicationTrackerView({
     portalService.getApplications().then((data) => {
       if (isMounted) {
         setApplications(data);
-        if (!selectedAppId && data.length > 0) {
-          setSelectedAppId(data[0].id);
+        if (data.length > 0) {
+          if (!selectedAppId || selectedAppId === '#APP-2024-9981') {
+            setSelectedAppId(data[0].id);
+          }
+        } else {
+          setSelectedAppId('');
+          setActiveAppDetail(null);
         }
       }
     });
@@ -104,11 +109,15 @@ export function ApplicationTrackerView({
     return () => {
       isMounted = false;
     };
-  }, [selectedAppId]);
+  }, []);
 
   // Load detailed tracking timeline for active application
   React.useEffect(() => {
     let isMounted = true;
+    if (!selectedAppId) {
+      setActiveAppDetail(null);
+      return;
+    }
 
     portalService
       .getApplicationTrack(selectedAppId)
@@ -116,7 +125,7 @@ export function ApplicationTrackerView({
         if (isMounted) {
           setActiveAppDetail(detail);
           // Set first actionable trail if available
-          const actionable = detail.commentsTrail.find(
+          const actionable = detail?.commentsTrail?.find(
             (c) => c.isReuploadAllowed && !c.resolvedAt
           );
           if (actionable) {
@@ -126,17 +135,12 @@ export function ApplicationTrackerView({
       })
       .catch((err) => {
         console.warn(
-          `Application ${selectedAppId} not found, falling back to default:`,
+          `Application ${selectedAppId} tracking not found:`,
           err
         );
-        portalService.getApplicationTrack('#APP-2024-9981').then((fallback) => {
-          if (isMounted) {
-            setActiveAppDetail({
-              ...fallback,
-              id: selectedAppId,
-            });
-          }
-        });
+        if (isMounted) {
+          setActiveAppDetail(null);
+        }
       });
 
     return () => {
@@ -433,7 +437,7 @@ export function ApplicationTrackerView({
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Filter by ID (e.g. #APP-2024-9981) or degree..."
+                  placeholder="Filter by ID or degree..."
                   className="h-8 pl-8 text-xs"
                 />
               </div>
@@ -525,15 +529,32 @@ export function ApplicationTrackerView({
 
         {/* Right Column (7 Cols): Vertical Stage Timeline & Worker Comments */}
         <div className="space-y-6 lg:col-span-7">
-          {isLoadingDetail || !activeAppDetail ? (
+          {applications.length === 0 ? (
+            <Card className="border-border p-12 text-center shadow-sm">
+              <FileText className="text-muted-foreground mx-auto mb-3 size-10" />
+              <h3 className="text-foreground text-base font-bold">
+                No application submitted yet
+              </h3>
+              <p className="text-muted-foreground mt-1 text-xs">
+                You have not submitted any applications for attestation or equivalence.
+              </p>
+              <Button
+                type="button"
+                variant="default"
+                size="sm"
+                onClick={() => router.push('/apply')}
+                className="mt-4 gap-1.5 text-xs font-semibold"
+              >
+                <FileText className="size-3.5" />
+                <span>Start New Application</span>
+              </Button>
+            </Card>
+          ) : isLoadingDetail || !activeAppDetail ? (
             <Card className="border-border p-12 text-center shadow-sm">
               <RefreshCw className="text-primary mx-auto mb-3 size-8 animate-spin" />
               <h3 className="text-foreground text-base font-bold">
                 Retrieving Dossier Verification Pipeline...
               </h3>
-              <p className="text-muted-foreground mt-1 text-xs">
-                Querying Synapark workflow engine for {selectedAppId}.
-              </p>
             </Card>
           ) : (
             <div className="space-y-6">
@@ -681,16 +702,15 @@ export function ApplicationTrackerView({
                               {stage.description}
                             </p>
 
-                            {/* Stage Worker Card */}
+                            {/* Stage Worker Card - Privacy: Display Role & Department only (No Personal Names) */}
                             {stage.assignedWorker && (
                               <div className="border-border/60 bg-muted/20 flex items-center gap-2.5 rounded-lg border p-2.5 text-xs">
                                 <Building2 className="text-primary size-4 shrink-0" />
                                 <div className="space-y-0.5 text-[11px]">
                                   <span className="text-foreground font-semibold">
-                                    {stage.assignedWorker.name}
+                                    {stage.assignedWorker.role}
                                   </span>
                                   <span className="text-muted-foreground block">
-                                    {stage.assignedWorker.role} &bull;{' '}
                                     {stage.assignedWorker.department}
                                   </span>
                                 </div>

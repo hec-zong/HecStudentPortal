@@ -29,13 +29,28 @@ interface AppState {
   getSmartRoute: () => string;
 }
 
+const getInitialStudentData = (): StudentBootstrapData | null => {
+  if (typeof window === 'undefined') return null;
+  try {
+    const token = localStorage.getItem('hec_student_token');
+    if (!token) return null;
+    const cached = localStorage.getItem('hec_student_bootstrap_cache');
+    return cached ? JSON.parse(cached) : null;
+  } catch {
+    return null;
+  }
+};
+
 export const useAppStore = create<AppState>((set, get) => ({
   sidebarOpen: true,
   toggleSidebar: () => set((state) => ({ sidebarOpen: !state.sidebarOpen })),
 
-  // Default to returning student for rich demo development, but easily toggled
-  authStatus: 'returning',
-  studentData: null,
+  // Determine initial auth status dynamically from token
+  authStatus:
+    typeof window !== 'undefined' && localStorage.getItem('hec_student_token')
+      ? 'returning'
+      : 'returning',
+  studentData: getInitialStudentData(),
   isLoadingBootstrap: false,
   activeModal: null,
   journeyAgreementAccepted: false,
@@ -43,6 +58,10 @@ export const useAppStore = create<AppState>((set, get) => ({
   setAuthStatus: async (status: AuthStatus) => {
     set({ authStatus: status });
     if (status === 'logged_out') {
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem('hec_student_bootstrap_cache');
+        localStorage.removeItem('hec_student_email_verified');
+      }
       set({ studentData: null });
     } else {
       await get().loadStudentBootstrap(
@@ -58,6 +77,14 @@ export const useAppStore = create<AppState>((set, get) => ({
         forceType ||
         (get().authStatus === 'first_time' ? 'first_time' : 'returning');
       const data = await portalService.getStudentBootstrap(type);
+      if (typeof window !== 'undefined' && data) {
+        try {
+          localStorage.setItem('hec_student_bootstrap_cache', JSON.stringify(data));
+          if (data.isEmailVerified !== undefined) {
+            localStorage.setItem('hec_student_email_verified', String(data.isEmailVerified));
+          }
+        } catch {}
+      }
       set({ studentData: data, isLoadingBootstrap: false });
     } catch (err) {
       console.error('Failed to load student bootstrap data:', err);
@@ -81,6 +108,11 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   logout: () => {
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem('hec_student_token');
+      localStorage.removeItem('hec_student_bootstrap_cache');
+      localStorage.removeItem('hec_student_email_verified');
+    }
     set({
       authStatus: 'logged_out',
       studentData: null,

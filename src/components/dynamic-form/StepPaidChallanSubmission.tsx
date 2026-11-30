@@ -101,8 +101,10 @@ export function StepPaidChallanSubmission({
     try {
       const selections =
         (formValues.attestationSelection as AttestedDegreeSelection[]) || [];
+      const cleanAppId = applicationId && !applicationId.includes('DRAFT') ? applicationId : undefined;
       const payload = {
         serviceId: 'hec-degree-attestation-v2',
+        applicationId: cleanAppId,
         formData: {
           ...formValues,
           paymentMode,

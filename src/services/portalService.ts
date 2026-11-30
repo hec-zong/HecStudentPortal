@@ -11,6 +11,9 @@ import type {
   ResubmitDocumentPayload,
   ApplicationSubmitPayload,
   PaymentMode,
+  ActiveDraftResponse,
+  SaveDraftPayload,
+  SaveDraftResponse,
 } from '@/types/portal';
 
 import synaparkFormFixture from '@/mocks/synapark-attestation-form.json';
@@ -21,15 +24,47 @@ import studentPortalFixture from '@/mocks/student-portal-data.json';
 export function isMockMode(): boolean {
   if (typeof process !== 'undefined') {
     const mockEnv = process.env.NEXT_PUBLIC_USE_MOCK;
-    if (mockEnv === undefined) return true; // Default to mock-first
-    return mockEnv === 'true' || mockEnv === '1';
+    if (mockEnv !== undefined) {
+      return mockEnv === 'true' || mockEnv === '1';
+    }
+    if (process.env.NODE_ENV === 'test') {
+      return true;
+    }
+    return false; // Default to live backend for actual student usage
   }
-  return true;
+  return false;
 }
 
 // Configurable API base URL for live backend handoff
 export function getApiBaseUrl(): string {
-  return process.env.NEXT_PUBLIC_API_BASE_URL || 'https://api.hec.gov.pk/v1';
+  return process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8000/api/v1';
+}
+
+// Standard authenticated headers for student requests
+export function getAuthHeaders(): Record<string, string> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Accept: 'application/json',
+  };
+  if (typeof window !== 'undefined') {
+    const token = localStorage.getItem('hec_student_token');
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+    const studentId = localStorage.getItem('hec_student_id');
+    if (studentId) {
+      headers['X-Student-Id'] = studentId;
+    }
+    const studentEmail = localStorage.getItem('hec_student_email');
+    if (studentEmail) {
+      headers['X-Student-Email'] = studentEmail;
+    }
+    const studentCnic = localStorage.getItem('hec_student_cnic');
+    if (studentCnic) {
+      headers['X-Student-Cnic'] = studentCnic;
+    }
+  }
+  return headers;
 }
 
 // Simulates realistic network round-trip latency
@@ -72,10 +107,36 @@ export const portalService = {
     }
 
     const res = await fetch(`${getApiBaseUrl()}/student/bootstrap`, {
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAuthHeaders(),
       cache: 'no-store',
     });
     if (!res.ok) throw new Error(`Bootstrap failed: HTTP ${res.status}`);
+    return res.json();
+  },
+
+  /**
+   * Fetch student profile and verified academic qualifications from database.
+   */
+  async getStudentProfile(): Promise<any> {
+    const res = await fetch(`${getApiBaseUrl()}/student/profile`, {
+      headers: getAuthHeaders(),
+      cache: 'no-store',
+    });
+    if (!res.ok) throw new Error(`Profile fetch failed: HTTP ${res.status}`);
+    const json = await res.json();
+    return json.data || json;
+  },
+
+  /**
+   * Save updated student profile details to database.
+   */
+  async updateStudentProfile(payload: Record<string, any>): Promise<any> {
+    const res = await fetch(`${getApiBaseUrl()}/student/profile`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error(`Profile update failed: HTTP ${res.status}`);
     return res.json();
   },
 
@@ -91,7 +152,7 @@ export const portalService = {
     }
 
     const res = await fetch(`${getApiBaseUrl()}/synapark/form/${serviceId}`, {
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAuthHeaders(),
     });
     if (!res.ok) throw new Error(`Synapark Form failed: HTTP ${res.status}`);
     return res.json();
@@ -108,7 +169,7 @@ export const portalService = {
     }
 
     const res = await fetch(`${getApiBaseUrl()}/synapark/applications`, {
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAuthHeaders(),
     });
     if (!res.ok)
       throw new Error(`Applications fetch failed: HTTP ${res.status}`);
@@ -119,6 +180,10 @@ export const portalService = {
    * Fetch granular tracking pipeline & reviewer comment/rejection trail for an application.
    */
   async getApplicationTrack(applicationId: string): Promise<ApplicationDetail> {
+    if (!applicationId) {
+      throw new Error('Application ID is required');
+    }
+
     if (isMockMode()) {
       await simulateLatency(160);
       const app =
@@ -133,11 +198,34 @@ export const portalService = {
     const res = await fetch(
       `${getApiBaseUrl()}/synapark/applications/${encodeURIComponent(applicationId)}/track`,
       {
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders(),
       }
     );
-    if (!res.ok) throw new Error(`Tracking failed: HTTP ${res.status}`);
+    if (!res.ok) {
+      throw new Error(`Tracking failed: HTTP ${res.status}`);
+    }
     return res.json();
+  },
+
+  /**
+   * Fetch full submitted application details (degree data, applicant profile, uploaded documents, challan).
+   */
+  async getApplicationDetail(applicationId: string): Promise<any> {
+    if (!applicationId) {
+      throw new Error('Application ID is required');
+    }
+
+    const res = await fetch(
+      `${getApiBaseUrl()}/synapark/applications/${encodeURIComponent(applicationId)}`,
+      {
+        headers: getAuthHeaders(),
+      }
+    );
+    if (!res.ok) {
+      throw new Error(`Application fetch failed: HTTP ${res.status}`);
+    }
+    const json = await res.json();
+    return json.data || json;
   },
 
   /**
@@ -258,7 +346,7 @@ export const portalService = {
 
     const res = await fetch(`${getApiBaseUrl()}/billing/challan`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAuthHeaders(),
       body: JSON.stringify(payload),
     });
     if (!res.ok)
@@ -307,7 +395,7 @@ export const portalService = {
       `${getApiBaseUrl()}/billing/challan/verify-payment`,
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders(),
         body: JSON.stringify(payload),
       }
     );
@@ -354,12 +442,66 @@ export const portalService = {
       `${getApiBaseUrl()}/synapark/applications/${encodeURIComponent(payload.applicationId)}/resubmit`,
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders(),
         body: JSON.stringify(payload),
       }
     );
     if (!res.ok)
       throw new Error(`Document resubmission failed: HTTP ${res.status}`);
+    return res.json();
+  },
+
+  /**
+   * Fetch active in-progress draft application for the student.
+   */
+  async getActiveDraft(): Promise<ActiveDraftResponse> {
+    if (isMockMode()) {
+      return { success: true, draft: null };
+    }
+
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/synapark/applications/draft`, {
+        headers: getAuthHeaders(),
+        cache: 'no-store',
+      });
+      if (!res.ok) return { success: true, draft: null };
+      return res.json();
+    } catch {
+      return { success: true, draft: null };
+    }
+  },
+
+  /**
+   * Save incremental form section progress as a draft without creating duplicate records.
+   */
+  async saveDraft(payload: SaveDraftPayload): Promise<SaveDraftResponse> {
+    if (isMockMode()) {
+      await simulateLatency(150);
+      return {
+        success: true,
+        applicationId: payload.applicationId || '#APP-2026-DRAFT',
+        currentStepIndex: payload.stepIndex,
+        message: 'Draft saved (mock)',
+      };
+    }
+
+    const res = await fetch(`${getApiBaseUrl()}/synapark/applications/draft`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(payload),
+    });
+
+    if (!res.ok) {
+      let errorMessage = `Draft save failed: HTTP ${res.status}`;
+      try {
+        const errData = await res.json();
+        if (errData?.message) errorMessage = errData.message;
+      } catch {
+        // Fallback
+      }
+      throw new Error(errorMessage);
+    }
+
     return res.json();
   },
 
@@ -516,11 +658,86 @@ export const portalService = {
 
     const res = await fetch(`${getApiBaseUrl()}/synapark/applications`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAuthHeaders(),
       body: JSON.stringify(payload),
     });
-    if (!res.ok)
-      throw new Error(`Application submission failed: HTTP ${res.status}`);
+    if (!res.ok) {
+      let errorMessage = `Application submission failed: HTTP ${res.status}`;
+      try {
+        const errData = await res.json();
+        if (errData?.message) {
+          errorMessage = errData.message;
+        }
+        if (errData?.errors && typeof errData.errors === 'object') {
+          const firstErrList = Object.values(errData.errors)[0];
+          if (Array.isArray(firstErrList) && firstErrList[0]) {
+            errorMessage = `${errorMessage} (${firstErrList[0]})`;
+          }
+        }
+      } catch {
+        // Fallback to generic message
+      }
+      throw new Error(errorMessage);
+    }
     return res.json();
+  },
+
+  /**
+   * Fetch active browser sessions from Redis / Keycloak.
+   */
+  async getActiveSessions(): Promise<{
+    id: string;
+    deviceType: 'desktop' | 'mobile';
+    os: string;
+    browser: string;
+    title: string;
+    ipAddress: string;
+    isCurrent: boolean;
+    lastActive: string;
+  }[]> {
+    if (isMockMode()) {
+      return [
+        {
+          id: 'curr-sess-01',
+          deviceType: 'desktop',
+          os: 'Windows',
+          browser: 'Chrome',
+          title: 'Windows Chrome Browser • Islamabad, Pakistan',
+          ipAddress: '127.0.0.1',
+          isCurrent: true,
+          lastActive: 'Active Now',
+        },
+      ];
+    }
+
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/student/sessions`, {
+        headers: getAuthHeaders(),
+      });
+      if (!res.ok) return [];
+      const json = await res.json();
+      return json.sessions || [];
+    } catch {
+      return [];
+    }
+  },
+
+  /**
+   * Terminate a specific session.
+   */
+  async terminateSession(sessionId: string): Promise<boolean> {
+    if (isMockMode()) return true;
+    try {
+      const res = await fetch(
+        `${getApiBaseUrl()}/student/sessions/${encodeURIComponent(sessionId)}`,
+        {
+          method: 'DELETE',
+          headers: getAuthHeaders(),
+        }
+      );
+      return res.ok;
+    } catch {
+      return false;
+    }
   },
 };

@@ -26,7 +26,7 @@ export default function TrackApplicationPage({
 }) {
   const resolvedParams = React.use(params);
   const applicationId = decodeURIComponent(
-    resolvedParams.id || '#APP-2024-9981'
+    resolvedParams.id || ''
   );
 
   return (

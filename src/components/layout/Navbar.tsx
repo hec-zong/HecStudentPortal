@@ -36,27 +36,15 @@ export function Navbar() {
     setActiveModal,
     getSmartRoute,
     loadStudentBootstrap,
+    logout,
   } = useAppStore();
 
   React.useEffect(() => {
     // Initial bootstrap load on mount
     if (authStatus !== 'logged_out' && !studentData) {
-      loadStudentBootstrap(
-        authStatus === 'first_time' ? 'first_time' : 'returning'
-      );
+      loadStudentBootstrap();
     }
   }, [authStatus, studentData, loadStudentBootstrap]);
-
-  const handleDemoSwitch = async (status: AuthStatus) => {
-    await setAuthStatus(status);
-    if (status === 'returning') {
-      router.push('/dashboard');
-    } else if (status === 'first_time') {
-      router.push('/apply');
-    } else {
-      router.push('/');
-    }
-  };
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-[#e5e5e5] bg-white/95 backdrop-blur-md">
@@ -155,86 +143,8 @@ export function Navbar() {
           </Link>
         </nav>
 
-        {/* Right Actions: Dev Switcher & Auth */}
+        {/* Right Actions: Auth */}
         <div className="flex items-center gap-3">
-          {/* Dev/Demo State Switcher */}
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="hidden h-8 gap-1.5 border border-[#87cbde]/60 bg-[#87cbde]/15 font-mono text-xs text-black hover:border-[#27b2d7] hover:bg-[#87cbde]/25 sm:inline-flex"
-                >
-                  <Sparkles className="size-3 text-[#27b2d7]" />
-                  <span className="font-sans font-semibold">Demo:</span>
-                  <span className="capitalize">
-                    {authStatus === 'returning'
-                      ? 'Returning Student'
-                      : authStatus === 'first_time'
-                        ? 'First-Time User'
-                        : 'Logged Out'}
-                  </span>
-                  <ChevronDown className="ml-0.5 size-3 opacity-60" />
-                </Button>
-              }
-            />
-            <DropdownMenuContent align="end" className="w-64">
-              <DropdownMenuLabel className="text-muted-foreground font-mono text-xs">
-                MOCK ROLE SWITCHER
-              </DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onClick={() => handleDemoSwitch('returning')}
-                className="flex cursor-pointer flex-col items-start gap-0.5"
-              >
-                <div className="flex w-full items-center justify-between gap-1.5 font-medium">
-                  <span>Returning Student</span>
-                  {authStatus === 'returning' && (
-                    <Badge variant="approved" className="text-[10px]">
-                      Active
-                    </Badge>
-                  )}
-                </div>
-                <span className="text-muted-foreground text-xs">
-                  Hamza Malik (4 apps, verified wallet)
-                </span>
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={() => handleDemoSwitch('first_time')}
-                className="flex cursor-pointer flex-col items-start gap-0.5"
-              >
-                <div className="flex w-full items-center justify-between gap-1.5 font-medium">
-                  <span>First-Time Student</span>
-                  {authStatus === 'first_time' && (
-                    <Badge variant="approved" className="text-[10px]">
-                      Active
-                    </Badge>
-                  )}
-                </div>
-                <span className="text-muted-foreground text-xs">
-                  Ayesha Siddiqua (0 apps, profile setup)
-                </span>
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={() => handleDemoSwitch('logged_out')}
-                className="flex cursor-pointer flex-col items-start gap-0.5"
-              >
-                <div className="flex w-full items-center justify-between gap-1.5 font-medium">
-                  <span>Logged Out Visitor</span>
-                  {authStatus === 'logged_out' && (
-                    <Badge variant="archived" className="text-[10px]">
-                      Active
-                    </Badge>
-                  )}
-                </div>
-                <span className="text-muted-foreground text-xs">
-                  Public landing page experience
-                </span>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-
           {/* User Account / Login State */}
           {authStatus === 'logged_out' ? (
             <div className="flex items-center gap-2">
@@ -249,7 +159,7 @@ export function Navbar() {
               <Button
                 variant="default"
                 size="sm"
-                onClick={() => handleDemoSwitch('first_time')}
+                onClick={() => setActiveModal('login')}
                 className="bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold shadow-sm sm:text-sm"
               >
                 Register
@@ -278,10 +188,10 @@ export function Navbar() {
                 <DropdownMenuLabel className="font-normal">
                   <div className="flex flex-col space-y-1">
                     <p className="text-sm leading-none font-medium">
-                      {studentData?.student?.fullName || 'Hamza Malik'}
+                      {studentData?.student?.fullName || 'Student Applicant'}
                     </p>
                     <p className="text-muted-foreground font-mono text-xs leading-none">
-                      {studentData?.student?.cnic || '35202-1928374-1'}
+                      {studentData?.student?.cnic || ''}
                     </p>
                   </div>
                 </DropdownMenuLabel>
@@ -306,7 +216,7 @@ export function Navbar() {
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
-                  onClick={() => handleDemoSwitch('logged_out')}
+                  onClick={logout}
                   className="text-destructive focus:text-destructive cursor-pointer"
                 >
                   <LogOut className="mr-2 size-4" />
@@ -384,37 +294,6 @@ export function Navbar() {
               <HelpCircle className="size-4 text-[#666666]" />
               <span>Support</span>
             </Link>
-
-            {/* Mobile Demo Persona Switcher */}
-            <div className="border-t border-[#e5e5e5] pt-3">
-              <span className="block px-3 pb-2 text-[10px] font-bold tracking-wider text-[#666666] uppercase">
-                Simulate Persona
-              </span>
-              <div className="grid grid-cols-2 gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    handleDemoSwitch('returning');
-                    setMobileMenuOpen(false);
-                  }}
-                  className={`text-xs ${authStatus === 'returning' ? 'border-[#13c2b6] bg-[#13c2b6]/10 font-bold text-black' : ''}`}
-                >
-                  Returning
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    handleDemoSwitch('first_time');
-                    setMobileMenuOpen(false);
-                  }}
-                  className={`text-xs ${authStatus === 'first_time' ? 'border-[#13c2b6] bg-[#13c2b6]/10 font-bold text-black' : ''}`}
-                >
-                  First-Time
-                </Button>
-              </div>
-            </div>
           </nav>
         </div>
       )}

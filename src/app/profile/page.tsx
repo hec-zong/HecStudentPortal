@@ -3,10 +3,14 @@
 import * as React from 'react';
 import {
   ShieldCheck,
+  ShieldAlert,
   CheckCircle2,
   Mail,
   GraduationCap,
   Save,
+  Loader2,
+  AlertCircle,
+  FileText,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -22,41 +26,116 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PortalShell } from '@/components/layout/PortalShell';
 import { useAppStore } from '@/store/use-app-store';
+import { portalService } from '@/services/portalService';
+
+interface AcademicQualification {
+  id: string;
+  institution: string;
+  degreeTitle: string;
+  level?: string;
+  passingYear?: number | string;
+  rollNumber?: string;
+  status?: string;
+  isAttested?: boolean;
+}
 
 export default function ProfilePage() {
-  const { studentData } = useAppStore();
+  const { studentData, loadStudentBootstrap } = useAppStore();
   const student = studentData?.student;
 
-  const [fullName, setFullName] = React.useState(
-    student?.fullName || 'Hamza Tariq Malik'
-  );
-  const [fatherName, setFatherName] = React.useState(
-    student?.fatherOrHusbandName || 'Tariq Malik'
-  );
-  const [email, setEmail] = React.useState(
-    student?.email || 'hamza.tariq@alumni.nust.edu.pk'
-  );
-  const [mobile, setMobile] = React.useState(
-    student?.mobileNumber || '+92-300-1234567'
-  );
-  const [postalAddress, setPostalAddress] = React.useState(
-    student?.postalAddress?.line1 || 'House 14-B, Sector G, Phase 5, DHA'
-  );
-  const [city, setCity] = React.useState(
-    student?.postalAddress?.city || 'Lahore'
-  );
-  const [postalCode, setPostalCode] = React.useState(
-    student?.postalAddress?.postalCode || '54792'
-  );
+  const [isLoading, setIsLoading] = React.useState(!student);
+  const [isSaving, setIsSaving] = React.useState(false);
   const [saveSuccess, setSaveSuccess] = React.useState(false);
+  const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
 
-  const cnic = student?.cnic || '35202-1928374-1';
-  const completionPercentage = studentData?.profileCompletionPercentage || 92;
+  const [fullName, setFullName] = React.useState(student?.fullName || '');
+  const [fatherName, setFatherName] = React.useState(
+    student?.fatherOrHusbandName || ''
+  );
+  const [email, setEmail] = React.useState(student?.email || '');
+  const [mobile, setMobile] = React.useState(student?.mobileNumber || '');
+  const [postalAddress, setPostalAddress] = React.useState(
+    student?.postalAddress?.line1 || ''
+  );
+  const [city, setCity] = React.useState(student?.postalAddress?.city || '');
+  const [postalCode, setPostalCode] = React.useState(
+    student?.postalAddress?.postalCode || ''
+  );
+  const [qualifications, setQualifications] = React.useState<
+    AcademicQualification[]
+  >([]);
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  // Sync state if student bootstrap arrives later
+  React.useEffect(() => {
+    if (student) {
+      setFullName((prev) => prev || student.fullName || '');
+      setFatherName((prev) => prev || student.fatherOrHusbandName || '');
+      setEmail((prev) => prev || student.email || '');
+      setMobile((prev) => prev || student.mobileNumber || '');
+      setPostalAddress((prev) => prev || student.postalAddress?.line1 || '');
+      setCity((prev) => prev || student.postalAddress?.city || '');
+      setPostalCode((prev) => prev || student.postalAddress?.postalCode || '');
+    }
+  }, [student]);
+
+  // Load real profile and applications on mount
+  React.useEffect(() => {
+    let isMounted = true;
+    portalService
+      .getStudentProfile()
+      .then((data) => {
+        if (!isMounted) return;
+        if (data) {
+          if (data.fullName) setFullName(data.fullName);
+          if (data.fatherOrHusbandName) setFatherName(data.fatherOrHusbandName);
+          if (data.email) setEmail(data.email);
+          if (data.mobileNumber) setMobile(data.mobileNumber);
+          if (data.postalAddress?.line1) setPostalAddress(data.postalAddress.line1);
+          if (data.postalAddress?.city) setCity(data.postalAddress.city);
+          if (data.postalAddress?.postalCode) setPostalCode(data.postalAddress.postalCode);
+          if (Array.isArray(data.qualifications)) {
+            setQualifications(data.qualifications);
+          }
+        }
+        setIsLoading(false);
+      })
+      .catch((err) => {
+        console.warn('Direct profile fetch fallback to bootstrap:', err);
+        if (isMounted) setIsLoading(false);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const cnic = student?.cnic || 'Unassigned';
+  const isCnicVerified = Boolean(student?.isCnicVerified);
+  const completionPercentage = studentData?.profileCompletionPercentage ?? (student ? 80 : 0);
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSaveSuccess(true);
-    setTimeout(() => setSaveSuccess(false), 3000);
+    setIsSaving(true);
+    setErrorMessage(null);
+    try {
+      await portalService.updateStudentProfile({
+        fullName,
+        fatherName,
+        email,
+        mobileNumber: mobile,
+        postalAddress,
+        city,
+        postalCode,
+      });
+      setSaveSuccess(true);
+      await loadStudentBootstrap();
+      setTimeout(() => setSaveSuccess(false), 4000);
+    } catch (err: any) {
+      console.error('Failed to update profile:', err);
+      setErrorMessage(err.message || 'Failed to update profile records.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -73,6 +152,13 @@ export default function ProfilePage() {
           </div>
         )}
 
+        {errorMessage && (
+          <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+            <AlertCircle className="size-4 shrink-0 text-red-600" />
+            <span>{errorMessage}</span>
+          </div>
+        )}
+
         {/* Profile Header Card */}
         <div className="relative overflow-hidden rounded-2xl border border-[#e5e5e5] bg-white p-6 text-black shadow-[0_10px_28px_rgba(8,27,88,0.06)] sm:p-8">
           <div className="pointer-events-none absolute top-0 right-0 h-80 w-80 rounded-full bg-[#87cbde]/15 blur-3xl" />
@@ -82,28 +168,48 @@ export default function ProfilePage() {
               <div className="relative">
                 <div className="flex size-16 items-center justify-center rounded-2xl border-2 border-[#87cbde]/40 bg-gradient-to-br from-[#13c2b6] to-[#27b2d7] text-2xl font-bold text-black shadow-sm sm:size-20">
                   {fullName
-                    .split(' ')
-                    .map((n) => n[0])
-                    .slice(0, 2)
-                    .join('')}
+                    ? fullName
+                        .split(' ')
+                        .map((n) => n[0])
+                        .slice(0, 2)
+                        .join('')
+                    : 'HE'}
                 </div>
-                <div className="absolute -right-1 -bottom-1 flex size-6 items-center justify-center rounded-full bg-[#13c2b6] text-black ring-2 ring-white">
-                  <CheckCircle2 className="size-4" />
+                <div
+                  className={`absolute -right-1 -bottom-1 flex size-6 items-center justify-center rounded-full ring-2 ring-white ${
+                    isCnicVerified ? 'bg-[#13c2b6] text-black' : 'bg-amber-500 text-white'
+                  }`}
+                >
+                  {isCnicVerified ? (
+                    <CheckCircle2 className="size-4" />
+                  ) : (
+                    <ShieldAlert className="size-3.5" />
+                  )}
                 </div>
               </div>
 
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <h1 className="font-heading text-2xl font-extrabold tracking-tight text-black sm:text-3xl">
-                    {fullName}
+                    {fullName || 'Student Applicant'}
                   </h1>
-                  <Badge variant="approved" className="gap-1 text-[10px]">
-                    <ShieldCheck className="size-3" />
-                    NADRA Linked
-                  </Badge>
+                  {isCnicVerified ? (
+                    <Badge variant="approved" className="gap-1 text-[10px]">
+                      <ShieldCheck className="size-3" />
+                      NADRA Linked
+                    </Badge>
+                  ) : (
+                    <Badge
+                      variant="destructive"
+                      className="gap-1 border-amber-300 bg-amber-100 text-[10px] font-semibold text-amber-900"
+                    >
+                      <ShieldAlert className="size-3 text-amber-600" />
+                      NADRA Unverified
+                    </Badge>
+                  )}
                 </div>
                 <p className="font-mono text-xs text-[#666666] sm:text-sm">
-                  HEC-ID: {student?.id?.toUpperCase() || 'STD-98214'} • CNIC:{' '}
+                  HEC-ID: {student?.id?.toUpperCase() || 'STD-PENDING'} • CNIC:{' '}
                   {cnic}
                 </p>
               </div>
@@ -118,12 +224,14 @@ export default function ProfilePage() {
               </div>
               <div className="h-2 w-full overflow-hidden rounded-full border border-[#e5e5e5] bg-white">
                 <div
-                  className="h-2 rounded-full bg-[#13c2b6]"
+                  className="h-2 rounded-full bg-[#13c2b6] transition-all duration-500"
                   style={{ width: `${completionPercentage}%` }}
                 />
               </div>
               <span className="block pt-0.5 text-[10px] text-[#666666]">
-                Ready for Foreign Attestation & Equivalence
+                {completionPercentage >= 80
+                  ? 'Ready for Attestation & Equivalence Submission'
+                  : 'Please complete all profile details'}
               </span>
             </div>
           </div>
@@ -136,11 +244,11 @@ export default function ProfilePage() {
             <CardHeader>
               <CardTitle className="text-foreground flex items-center gap-2 text-base font-bold">
                 <ShieldCheck className="text-primary size-4" />
-                <span>National Identity (Verified with NADRA)</span>
+                <span>National Identity (NADRA Verified Profile)</span>
               </CardTitle>
               <CardDescription className="text-muted-foreground text-xs">
-                Official citizen details verified against the National Database
-                and Registration Authority.
+                Official citizen identity credentials recorded in the HEC
+                National Register.
               </CardDescription>
             </CardHeader>
 
@@ -153,7 +261,9 @@ export default function ProfilePage() {
                   <Input
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
+                    placeholder="Enter full name"
                     className="bg-muted/30 text-xs"
+                    required
                   />
                 </div>
 
@@ -164,7 +274,9 @@ export default function ProfilePage() {
                   <Input
                     value={fatherName}
                     onChange={(e) => setFatherName(e.target.value)}
+                    placeholder="Enter father or husband name"
                     className="bg-muted/30 text-xs"
+                    required
                   />
                 </div>
 
@@ -179,10 +291,10 @@ export default function ProfilePage() {
                       className="bg-muted/60 pr-20 font-mono text-xs"
                     />
                     <Badge
-                      variant="approved"
+                      variant={isCnicVerified ? 'approved' : 'secondary'}
                       className="absolute top-1/2 right-2 -translate-y-1/2 text-[10px]"
                     >
-                      Locked
+                      {isCnicVerified ? 'Verified' : 'Locked'}
                     </Badge>
                   </div>
                 </div>
@@ -190,7 +302,7 @@ export default function ProfilePage() {
                 <div className="space-y-1.5">
                   <Label className="text-xs font-semibold">Date of Birth</Label>
                   <Input
-                    defaultValue={student?.dateOfBirth || '1999-04-12'}
+                    defaultValue={student?.dateOfBirth || '1998-01-01'}
                     disabled
                     className="bg-muted/60 text-xs"
                   />
@@ -201,7 +313,11 @@ export default function ProfilePage() {
                     Domicile District & Province
                   </Label>
                   <Input
-                    defaultValue="Lahore, Punjab"
+                    defaultValue={
+                      student?.domicileDistrict && student?.domicileProvince
+                        ? `${student.domicileDistrict}, ${student.domicileProvince}`
+                        : student?.domicileProvince || 'Federal Capital, Islamabad'
+                    }
                     disabled
                     className="bg-muted/60 text-xs"
                   />
@@ -210,7 +326,7 @@ export default function ProfilePage() {
                 <div className="space-y-1.5">
                   <Label className="text-xs font-semibold">Nationality</Label>
                   <Input
-                    defaultValue="Pakistani"
+                    defaultValue={student?.nationality || 'Pakistani'}
                     disabled
                     className="bg-muted/60 text-xs"
                   />
@@ -224,11 +340,11 @@ export default function ProfilePage() {
             <CardHeader>
               <CardTitle className="text-foreground flex items-center gap-2 text-base font-bold">
                 <Mail className="text-primary size-4" />
-                <span>Contact Details & Postal Address</span>
+                <span>Contact Details & Postal Delivery Address</span>
               </CardTitle>
               <CardDescription className="text-muted-foreground text-xs">
-                Your primary dispatch address for attested document deliveries
-                via secure courier.
+                Your primary dispatch address for official notifications and secure
+                courier delivery.
               </CardDescription>
             </CardHeader>
 
@@ -241,7 +357,10 @@ export default function ProfilePage() {
                   <Input
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
+                    type="email"
+                    placeholder="email@example.com"
                     className="bg-background text-xs"
+                    required
                   />
                 </div>
 
@@ -252,17 +371,20 @@ export default function ProfilePage() {
                   <Input
                     value={mobile}
                     onChange={(e) => setMobile(e.target.value)}
+                    placeholder="+92 3XX XXXXXXX"
                     className="bg-background text-xs"
+                    required
                   />
                 </div>
 
                 <div className="space-y-1.5 sm:col-span-2">
                   <Label className="text-xs font-semibold">
-                    Postal Delivery Address (Line 1)
+                    Postal Delivery Address (Street / House / Sector)
                   </Label>
                   <Input
                     value={postalAddress}
                     onChange={(e) => setPostalAddress(e.target.value)}
+                    placeholder="House / Flat #, Street, Sector / Area"
                     className="bg-background text-xs"
                   />
                 </div>
@@ -272,6 +394,7 @@ export default function ProfilePage() {
                   <Input
                     value={city}
                     onChange={(e) => setCity(e.target.value)}
+                    placeholder="City name"
                     className="bg-background text-xs"
                   />
                 </div>
@@ -283,6 +406,7 @@ export default function ProfilePage() {
                   <Input
                     value={postalCode}
                     onChange={(e) => setPostalCode(e.target.value)}
+                    placeholder="e.g. 44000"
                     className="bg-background font-mono text-xs"
                   />
                 </div>
@@ -292,10 +416,20 @@ export default function ProfilePage() {
             <CardFooter className="border-border flex justify-end border-t pt-4">
               <Button
                 type="submit"
+                disabled={isSaving}
                 className="gap-1.5 bg-[#13c2b6] text-xs font-bold text-black hover:bg-[#27b2d7]"
               >
-                <Save className="size-3.5" />
-                <span>Save Profile Changes</span>
+                {isSaving ? (
+                  <>
+                    <Loader2 className="size-3.5 animate-spin" />
+                    <span>Saving Changes...</span>
+                  </>
+                ) : (
+                  <>
+                    <Save className="size-3.5" />
+                    <span>Save Profile Changes</span>
+                  </>
+                )}
               </Button>
             </CardFooter>
           </Card>
@@ -305,60 +439,54 @@ export default function ProfilePage() {
             <CardHeader>
               <CardTitle className="text-foreground flex items-center gap-2 text-base font-bold">
                 <GraduationCap className="text-primary size-4" />
-                <span>PQR Academic Record Linkage</span>
+                <span>Academic Record & PQR Linkage</span>
               </CardTitle>
               <CardDescription className="text-muted-foreground text-xs">
-                Institutions and qualification records indexed in the Pakistan
-                Qualification Register.
+                Qualifications retrieved dynamically from your submitted applications
+                and Pakistan Qualification Register.
               </CardDescription>
             </CardHeader>
 
             <CardContent className="space-y-3">
-              <div className="border-border bg-card space-y-1 rounded-xl border p-3.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-foreground text-xs font-bold sm:text-sm">
-                    National University of Sciences and Technology (NUST)
-                  </span>
-                  <Badge variant="approved" className="text-[10px]">
-                    NCEAC Accredited
-                  </Badge>
+              {qualifications.length > 0 ? (
+                qualifications.map((q, idx) => (
+                  <div
+                    key={q.id || idx}
+                    className="border-border bg-card space-y-1.5 rounded-xl border p-3.5"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-foreground text-xs font-bold sm:text-sm">
+                        {q.institution}
+                      </span>
+                      <Badge
+                        variant={q.isAttested ? 'approved' : 'secondary'}
+                        className="text-[10px]"
+                      >
+                        {q.isAttested
+                          ? 'HEC Attested'
+                          : q.status === 'terminated'
+                            ? 'Terminated'
+                            : 'Application In Review'}
+                      </Badge>
+                    </div>
+                    <p className="text-muted-foreground text-xs">
+                      {q.degreeTitle} • Roll # {q.rollNumber || 'N/A'} • Class of{' '}
+                      {q.passingYear || '2023'}
+                    </p>
+                  </div>
+                ))
+              ) : (
+                <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[#e5e5e5] p-6 text-center text-xs text-[#666666]">
+                  <FileText className="mb-2 size-6 text-[#13c2b6]" />
+                  <p className="font-semibold text-black">
+                    No academic qualifications recorded yet
+                  </p>
+                  <p className="mt-1 text-[11px] text-[#666666]">
+                    Submit an attestation application via the Apply page to index
+                    your degrees in the National Register.
+                  </p>
                 </div>
-                <p className="text-muted-foreground text-xs">
-                  Bachelor of Science in Computer Science • Roll #
-                  19-SEECS-BSCS-044 • Class of 2023
-                </p>
-              </div>
-
-              <div className="border-border bg-card space-y-1 rounded-xl border p-3.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-foreground text-xs font-bold sm:text-sm">
-                    Board of Intermediate and Secondary Education (BISE) Lahore
-                  </span>
-                  <Badge variant="approved" className="text-[10px]">
-                    Verified
-                  </Badge>
-                </div>
-                <p className="text-muted-foreground text-xs">
-                  Higher Secondary Certificate (HSSC Pre-Engineering) • Roll #
-                  491028 • Year 2020
-                </p>
-              </div>
-
-              <div className="border-border bg-card space-y-1 rounded-xl border p-3.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-foreground text-xs font-bold sm:text-sm">
-                    Federal Board of Intermediate and Secondary Education
-                    (FBISE)
-                  </span>
-                  <Badge variant="approved" className="text-[10px]">
-                    Verified
-                  </Badge>
-                </div>
-                <p className="text-muted-foreground text-xs">
-                  Secondary School Certificate (SSC Science Group) • Roll #
-                  109284 • Year 2018
-                </p>
-              </div>
+              )}
             </CardContent>
           </Card>
         </form>

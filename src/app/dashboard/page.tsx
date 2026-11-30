@@ -22,6 +22,7 @@ import {
   User,
   CheckCircle2,
   QrCode,
+  FileText,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -44,12 +45,13 @@ import {
 import { Input } from '@/components/ui/input';
 import { PortalShell } from '@/components/layout/PortalShell';
 import { useAppStore } from '@/store/use-app-store';
+import { portalService } from '@/services/portalService';
 import type { ApplicationSummary, PendingTask } from '@/types/portal';
 
 function DashboardContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { studentData, setActiveModal } = useAppStore();
+  const { studentData, setActiveModal, loadStudentBootstrap } = useAppStore();
 
   const [copiedWallet, setCopiedWallet] = React.useState(false);
   const [searchQuery, setSearchQuery] = React.useState('');
@@ -58,6 +60,31 @@ function DashboardContent() {
     null
   );
   const [isDismissed, setIsDismissed] = React.useState(false);
+  const [liveApplications, setLiveApplications] = React.useState<ApplicationSummary[]>([]);
+  const [isLoadingApps, setIsLoadingApps] = React.useState<boolean>(true);
+
+  // Fetch real-time applications directly from API on mount
+  const fetchLiveApplications = React.useCallback(() => {
+    setIsLoadingApps(true);
+    portalService
+      .getApplications()
+      .then((apps) => {
+        if (Array.isArray(apps)) {
+          setLiveApplications(apps);
+        }
+      })
+      .catch((err) => {
+        console.warn('Could not fetch live applications:', err);
+      })
+      .finally(() => {
+        setIsLoadingApps(false);
+      });
+  }, []);
+
+  React.useEffect(() => {
+    fetchLiveApplications();
+    loadStudentBootstrap().catch(() => {});
+  }, [fetchLiveApplications, loadStudentBootstrap]);
 
   const submittedParam = searchParams.get('submitted') === 'true';
   const appIdParam = searchParams.get('appId') || '#APP-2026-9981';
@@ -65,12 +92,23 @@ function DashboardContent() {
 
   const student = studentData?.student;
   const applications: ApplicationSummary[] =
-    studentData?.recentApplications || [];
+    liveApplications.length > 0
+      ? liveApplications
+      : (studentData?.recentApplications || []);
   const pendingTasks: PendingTask[] = studentData?.pendingTasks || [];
   const walletItems = studentData?.hecWallet || [];
-  const completionPercentage = studentData?.profileCompletionPercentage || 92;
+  const completionPercentage = studentData?.profileCompletionPercentage ?? (student?.fullName && student?.cnic ? 40 : 0);
 
-  const walletId = `HEC-WAL-${student?.cnic?.replace(/-/g, '').slice(0, 5) || '35202'}-9821`;
+  const isEmailVerified = Boolean(
+    studentData?.isEmailVerified ||
+    student?.isEmailVerified ||
+    (typeof window !== 'undefined' && localStorage.getItem('hec_student_email_verified') === 'true')
+  );
+
+  const walletConnected = walletItems.length > 0 || Boolean(studentData?.isWalletConnected);
+  const walletId = walletConnected
+    ? `HEC-WAL-${student?.cnic?.replace(/-/g, '').slice(0, 5) || '00000'}-9821`
+    : 'Not Provisioned';
 
   const handleCopyWallet = () => {
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
@@ -194,7 +232,7 @@ function DashboardContent() {
               <div className="flex items-baseline justify-between">
                 <div>
                   <span className="font-heading text-4xl font-extrabold tracking-tight text-black sm:text-5xl">
-                    0{applications.length || 4}
+                    {applications.length.toString().padStart(2, '0')}
                   </span>
                   <span className="mt-1 block text-xs text-[#666666]">
                     Total Submitted Attestation Files
@@ -234,13 +272,23 @@ function DashboardContent() {
                   <span className="text-xs font-semibold tracking-wider text-[#666666] uppercase">
                     HEC-Wallet Details
                   </span>
-                  <Badge
-                    variant="approved"
-                    className="gap-1 px-1.5 py-0 text-[10px]"
-                  >
-                    <ShieldCheck className="size-3" />
-                    Verified
-                  </Badge>
+                  {walletConnected ? (
+                    <Badge
+                      variant="approved"
+                      className="gap-1 px-1.5 py-0 text-[10px]"
+                    >
+                      <ShieldCheck className="size-3" />
+                      Connected
+                    </Badge>
+                  ) : (
+                    <Badge
+                      variant="outline"
+                      className="gap-1 border-amber-300 bg-amber-50 px-1.5 py-0 text-[10px] text-amber-800"
+                    >
+                      <Clock className="size-3 text-amber-600" />
+                      Not Connected
+                    </Badge>
+                  )}
                 </div>
 
                 <span className="font-mono text-[11px] text-[#666666]">
@@ -550,6 +598,22 @@ function DashboardContent() {
 
                           <TableCell className="text-right">
                             <div className="flex items-center justify-end gap-1.5">
+                              {/* Action 0: View Full Application Dossier */}
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                  router.push(
+                                    `/applications/${encodeURIComponent(app.id)}`
+                                  )
+                                }
+                                className="h-7 gap-1 border-[#e5e5e5] px-2.5 text-xs text-black hover:border-[#13c2b6] hover:bg-[#f6fbfe]"
+                                title="View submitted application dossier"
+                              >
+                                <FileText className="size-3 text-[#13c2b6]" />
+                                <span className="hidden sm:inline">View</span>
+                              </Button>
+
                               {/* Action 1: Track Details */}
                               <Button
                                 size="sm"
@@ -738,19 +802,22 @@ function DashboardContent() {
                   {student?.fullName
                     ? student.fullName
                         .split(' ')
+                        .filter(Boolean)
                         .map((n) => n[0])
                         .slice(0, 2)
                         .join('')
-                    : 'HM'}
+                        .toUpperCase()
+                    : 'ST'}
                 </div>
 
                 <div className="min-w-0 flex-1 space-y-0.5">
                   <span className="block truncate text-sm font-bold text-black">
-                    {student?.fullName || 'Hamza Tariq Malik'}
+                    {student?.fullName || 'Student Applicant'}
                   </span>
                   <span className="block truncate font-mono text-xs text-[#666666]">
-                    HEC-ID: {student?.id?.toUpperCase() || 'STD-98214'} • CNIC:{' '}
-                    {student?.cnic || '35202-1928374-1'}
+                    {student?.id ? `HEC-ID: ${student.id.toUpperCase()}` : ''}
+                    {student?.id && student?.cnic ? ' • ' : ''}
+                    {student?.cnic ? `CNIC: ${student.cnic}` : ''}
                   </span>
                 </div>
               </div>
@@ -779,23 +846,41 @@ function DashboardContent() {
                   <span className="text-[#666666]">
                     NADRA CNIC Verification
                   </span>
-                  <Badge variant="approved" className="text-[10px]">
-                    Verified
-                  </Badge>
+                  {studentData?.isCnicVerified || student?.isCnicVerified ? (
+                    <Badge variant="approved" className="text-[10px]">
+                      Verified
+                    </Badge>
+                  ) : (
+                    <Badge variant="outline" className="border-amber-300 bg-amber-50 text-[10px] text-amber-800">
+                      Pending Verification
+                    </Badge>
+                  )}
                 </div>
                 <div className="flex items-center justify-between rounded-xl border border-[#e5e5e5] bg-white p-2.5">
-                  <span className="text-[#666666]">PQR Academic Linkage</span>
-                  <Badge variant="approved" className="text-[10px]">
-                    2 Universities Linked
-                  </Badge>
+                  <span className="text-[#666666]">Email Verification</span>
+                  {isEmailVerified ? (
+                    <Badge variant="approved" className="text-[10px]">
+                      Verified
+                    </Badge>
+                  ) : (
+                    <Badge variant="outline" className="border-amber-300 bg-amber-50 text-[10px] text-amber-800">
+                      Pending Verification
+                    </Badge>
+                  )}
                 </div>
                 <div className="flex items-center justify-between rounded-xl border border-[#e5e5e5] bg-white p-2.5">
                   <span className="text-[#666666]">
-                    Emergency Contact & Domicile
+                    Digital Vault (HEC Wallet)
                   </span>
-                  <span className="text-[11px] font-semibold text-amber-600">
-                    8% Pending
-                  </span>
+                  {walletConnected ? (
+                    <Badge variant="approved" className="text-[10px]">
+                      Connected
+                    </Badge>
+                  ) : (
+                    <Badge variant="outline" className="border-amber-300 bg-amber-50 text-[10px] text-amber-800">
+                      Not Connected
+                    </Badge>
+                  )}
                 </div>
               </div>
             </CardContent>

@@ -22,7 +22,9 @@ import {
   ChevronDown,
   PanelLeftClose,
   PanelLeftOpen,
+  AlertCircle,
 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import {
   DropdownMenu,
@@ -36,6 +38,7 @@ import { AuthModal } from '@/components/modals/AuthModal';
 import { TrackLookupModal } from '@/components/modals/TrackLookupModal';
 import { ShareProofModal } from '@/components/modals/ShareProofModal';
 import { useAppStore } from '@/store/use-app-store';
+import { getApiBaseUrl, getAuthHeaders } from '@/services/portalService';
 
 interface NavItem {
   name: string;
@@ -97,28 +100,68 @@ export function PortalShell({ children }: PortalShellProps) {
     logout,
   } = useAppStore();
 
+  const [isMounted, setIsMounted] = React.useState(false);
+
+  React.useEffect(() => {
+    setIsMounted(true);
+  }, []);
+
   // Load student bootstrap if missing
   React.useEffect(() => {
     if (!studentData && authStatus !== 'logged_out') {
-      loadStudentBootstrap(
-        authStatus === 'returning' ? 'returning' : 'first_time'
-      );
+      loadStudentBootstrap();
     }
   }, [studentData, authStatus, loadStudentBootstrap]);
 
+  const [isResendingEmail, setIsResendingEmail] = React.useState(false);
+  const [resendStatusMessage, setResendStatusMessage] = React.useState<string | null>(null);
+
   const student = studentData?.student;
   const pendingTasks = studentData?.pendingTasks || [];
-  const fullName =
-    student?.fullName ||
-    (authStatus === 'first_time' ? 'Ayesha Siddiqua' : 'Hamza Tariq Malik');
-  const cnic =
-    student?.cnic ||
-    (authStatus === 'first_time' ? '37405-0918273-3' : '35202-1928374-1');
-  const initials = fullName
+  const isCnicVerified = Boolean(studentData?.isCnicVerified ?? student?.isCnicVerified ?? false);
+  const isEmailVerified = Boolean(
+    studentData?.isEmailVerified ??
+    student?.isEmailVerified ??
+    (typeof window !== 'undefined' && localStorage.getItem('hec_student_email_verified') === 'true')
+  );
+
+  // Never show the "ACCOUNT NOT VERIFIED" banner while student data is loading or if the account is verified
+  const showUnverifiedBanner =
+    isMounted &&
+    Boolean(studentData) &&
+    !isEmailVerified &&
+    authStatus !== 'logged_out';
+  const fullName = student?.fullName || 'Student Applicant';
+  const cnic = student?.cnic || '';
+  const initials = (fullName.trim() || 'ST')
     .split(' ')
+    .filter(Boolean)
     .map((n) => n[0])
     .slice(0, 2)
-    .join('');
+    .join('')
+    .toUpperCase();
+
+  const handleResendEmail = async () => {
+    setIsResendingEmail(true);
+    setResendStatusMessage(null);
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/student/auth/resend-verification`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ email: student?.email }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setResendStatusMessage('Verification link resent!');
+      } else {
+        setResendStatusMessage(data.message || 'Failed to resend verification email.');
+      }
+    } catch {
+      setResendStatusMessage('Network error resending email.');
+    } finally {
+      setIsResendingEmail(false);
+    }
+  };
 
   return (
     <div className="bg-background text-foreground flex min-h-screen antialiased">
@@ -327,6 +370,32 @@ export function PortalShell({ children }: PortalShellProps) {
 
       {/* Main Column (Top Bar + Page Content) */}
       <div className="flex min-w-0 flex-1 flex-col overflow-y-auto">
+        {/* Email Verification Alert Banner */}
+        {showUnverifiedBanner && (
+          <div className="sticky top-0 z-40 flex flex-col items-start justify-between gap-2 border-b border-amber-500 bg-amber-500 px-4 py-2.5 text-black shadow-md sm:flex-row sm:items-center sm:px-6">
+            <div className="flex items-center gap-2.5 text-xs sm:text-sm font-black tracking-wide">
+              <AlertCircle className="size-5 shrink-0 text-black" />
+              <span>
+                ACCOUNT NOT VERIFIED: Your student email address is unverified. Please check your email to activate your account.
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              {resendStatusMessage && (
+                <span className="text-xs font-bold text-black/80">{resendStatusMessage}</span>
+              )}
+              <Button
+                type="button"
+                size="sm"
+                onClick={handleResendEmail}
+                disabled={isResendingEmail}
+                className="h-7 rounded-lg bg-black px-3 text-xs font-bold text-white hover:bg-black/80"
+              >
+                {isResendingEmail ? 'Sending...' : 'Resend Link'}
+              </Button>
+            </div>
+          </div>
+        )}
+
         {/* Top Bar */}
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-[#e5e5e5] bg-white/95 px-4 backdrop-blur sm:px-6 lg:px-8">
           {/* Left: Mobile Toggle, Desktop Sidebar Minimize & Welcome Greeting */}
@@ -359,21 +428,28 @@ export function PortalShell({ children }: PortalShellProps) {
             <div>
               <h1 className="font-heading flex items-center gap-2 text-sm font-bold tracking-tight text-black sm:text-base">
                 <span>Welcome back, {fullName}</span>
-                <Badge
-                  variant="approved"
-                  className="hidden gap-1 px-2 py-0 text-[10px] sm:inline-flex"
-                >
-                  <CheckCircle2 className="size-3" />
-                  NADRA CNIC Linked
-                </Badge>
+                {isCnicVerified ? (
+                  <Badge
+                    variant="approved"
+                    className="hidden gap-1 px-2 py-0 text-[10px] sm:inline-flex"
+                  >
+                    <CheckCircle2 className="size-3" />
+                    NADRA CNIC Linked
+                  </Badge>
+                ) : (
+                  <Badge
+                    variant="outline"
+                    className="hidden gap-1 border-amber-300 bg-amber-50 px-2 py-0 text-[10px] font-semibold text-amber-800 sm:inline-flex"
+                  >
+                    <Clock className="size-3 text-amber-600" />
+                    CNIC Verification Pending
+                  </Badge>
+                )}
               </h1>
-              <span className="hidden text-[11px] text-[#666666] sm:block">
-                Session active • Statutory Forensic Attestation Desk
-              </span>
             </div>
           </div>
 
-          {/* Right: Quick Notifications & Demo Switcher */}
+          {/* Right: Quick Notifications */}
           <div className="flex items-center gap-2.5 sm:gap-3">
             {/* Notifications Trigger */}
             <DropdownMenu>
@@ -433,56 +509,6 @@ export function PortalShell({ children }: PortalShellProps) {
                     </DropdownMenuItem>
                   ))
                 )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-
-            {/* Demo Role Switcher Dropdown */}
-            <DropdownMenu>
-              <DropdownMenuTrigger className="hidden cursor-pointer items-center gap-1.5 rounded-[10px] border border-[#87cbde]/60 bg-[#87cbde]/20 px-2.5 py-1.5 text-xs font-semibold text-black transition-colors outline-none hover:bg-[#87cbde]/30 sm:inline-flex">
-                <Sparkles className="size-3.5 text-[#27b2d7]" />
-                <span>
-                  Demo:{' '}
-                  {authStatus === 'first_time' ? 'First-Time' : 'Returning'}
-                </span>
-                <ChevronDown className="size-3 text-[#666666]" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-56 p-2 text-xs">
-                <DropdownMenuLabel className="font-heading text-[11px] font-bold text-[#666666] uppercase">
-                  Simulate Persona
-                </DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  onClick={() => {
-                    loginAsReturning();
-                    router.push('/dashboard');
-                  }}
-                  className="cursor-pointer"
-                >
-                  <div className="space-y-0.5">
-                    <span className="block font-semibold text-black">
-                      Returning Student
-                    </span>
-                    <span className="block text-[10px] text-[#666666]">
-                      Hamza Tariq Malik • 4 Applications
-                    </span>
-                  </div>
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => {
-                    loginAsFirstTime();
-                    router.push('/apply');
-                  }}
-                  className="cursor-pointer"
-                >
-                  <div className="space-y-0.5">
-                    <span className="block font-semibold text-black">
-                      First-Time Student
-                    </span>
-                    <span className="block text-[10px] text-[#666666]">
-                      Ayesha Siddiqua • 35% Onboarding
-                    </span>
-                  </div>
-                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
 

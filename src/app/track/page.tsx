@@ -7,7 +7,7 @@ import { ApplicationTrackerView } from '@/components/tracking/ApplicationTracker
 
 function TrackContent() {
   const searchParams = useSearchParams();
-  const initialAppId = searchParams.get('appId') || '#APP-2024-9981';
+  const initialAppId = searchParams.get('appId') || '';
   const isJustSubmitted = searchParams.get('submitted') === 'true';
 
   return (

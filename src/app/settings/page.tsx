@@ -24,6 +24,18 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { PortalShell } from '@/components/layout/PortalShell';
+import { portalService } from '@/services/portalService';
+
+interface SessionItem {
+  id: string;
+  deviceType: 'desktop' | 'mobile';
+  os: string;
+  browser: string;
+  title: string;
+  ipAddress: string;
+  isCurrent: boolean;
+  lastActive: string;
+}
 
 export default function SettingsPage() {
   const [smsAlerts, setSmsAlerts] = React.useState(true);
@@ -34,6 +46,21 @@ export default function SettingsPage() {
   const [newPassword, setNewPassword] = React.useState('');
   const [confirmPassword, setConfirmPassword] = React.useState('');
   const [saveSuccess, setSaveSuccess] = React.useState<string | null>(null);
+
+  const [sessions, setSessions] = React.useState<SessionItem[]>([]);
+  const [isLoadingSessions, setIsLoadingSessions] = React.useState(true);
+
+  React.useEffect(() => {
+    portalService.getActiveSessions().then((data) => {
+      setSessions(data);
+      setIsLoadingSessions(false);
+    });
+  }, []);
+
+  const handleTerminateSession = async (sessionId: string) => {
+    await portalService.terminateSession(sessionId);
+    setSessions((prev) => prev.filter((s) => s.id !== sessionId));
+  };
 
   const handleSaveNotifications = (e: React.FormEvent) => {
     e.preventDefault();
@@ -251,49 +278,67 @@ export default function SettingsPage() {
           </CardHeader>
 
           <CardContent className="space-y-3">
-            <div className="border-border bg-muted/40 flex items-center justify-between rounded-xl border p-3.5">
-              <div className="flex items-center gap-3">
-                <div className="flex size-10 items-center justify-center rounded-lg bg-[#13c2b6]/15 text-[#13c2b6]">
-                  <Laptop className="size-5" />
-                </div>
-                <div>
-                  <span className="text-foreground block text-xs font-bold sm:text-sm">
-                    Linux Chrome Browser • Lahore, Pakistan
-                  </span>
-                  <span className="text-muted-foreground text-[11px]">
-                    Current active session • IP: 182.180.91.44
-                  </span>
-                </div>
+            {isLoadingSessions ? (
+              <div className="text-muted-foreground p-6 text-center text-xs">
+                Loading active sessions from Redis & Keycloak...
               </div>
-
-              <Badge variant="approved" className="text-[10px]">
-                Active Now
-              </Badge>
-            </div>
-
-            <div className="border-border bg-card flex items-center justify-between rounded-xl border p-3.5">
-              <div className="flex items-center gap-3">
-                <div className="bg-muted text-muted-foreground flex size-10 items-center justify-center rounded-lg">
-                  <Smartphone className="size-5" />
-                </div>
-                <div>
-                  <span className="text-foreground block text-xs font-bold sm:text-sm">
-                    iOS Mobile Safari • Islamabad, Pakistan
-                  </span>
-                  <span className="text-muted-foreground text-[11px]">
-                    Last active: 2 days ago • IP: 39.40.118.29
-                  </span>
-                </div>
+            ) : sessions.length === 0 ? (
+              <div className="text-muted-foreground p-6 text-center text-xs">
+                No active sessions found.
               </div>
+            ) : (
+              sessions.map((sess) => (
+                <div
+                  key={sess.id}
+                  className={`flex items-center justify-between rounded-xl border p-3.5 ${
+                    sess.isCurrent
+                      ? 'border-[#13c2b6]/30 bg-[#f6fbfe]'
+                      : 'border-border bg-card'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <div
+                      className={`flex size-10 items-center justify-center rounded-lg ${
+                        sess.isCurrent
+                          ? 'bg-[#13c2b6]/15 text-[#13c2b6]'
+                          : 'bg-muted text-muted-foreground'
+                      }`}
+                    >
+                      {sess.deviceType === 'mobile' ? (
+                        <Smartphone className="size-5" />
+                      ) : (
+                        <Laptop className="size-5" />
+                      )}
+                    </div>
+                    <div>
+                      <span className="text-foreground block text-xs font-bold sm:text-sm">
+                        {sess.title || `${sess.os} ${sess.browser} Browser`}
+                      </span>
+                      <span className="text-muted-foreground text-[11px]">
+                        {sess.isCurrent
+                          ? 'Current active session'
+                          : `Last active: ${sess.lastActive}`} • IP: {sess.ipAddress}
+                      </span>
+                    </div>
+                  </div>
 
-              <Button
-                size="sm"
-                variant="outline"
-                className="text-destructive hover:bg-destructive/10 h-7 text-xs"
-              >
-                Terminate
-              </Button>
-            </div>
+                  {sess.isCurrent ? (
+                    <Badge variant="approved" className="text-[10px]">
+                      Active Now
+                    </Badge>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => handleTerminateSession(sess.id)}
+                      className="text-destructive hover:bg-destructive/10 h-7 text-xs"
+                    >
+                      Terminate
+                    </Button>
+                  )}
+                </div>
+              ))
+            )}
           </CardContent>
         </Card>
       </div>

@@ -22,7 +22,8 @@ export function TrackLookupModal() {
   const isOpen = activeModal === 'track_lookup';
 
   const handleSearch = (idToSearch: string) => {
-    const finalId = idToSearch.trim() || '#APP-2024-9981';
+    const finalId = idToSearch.trim();
+    if (!finalId) return;
     setActiveModal(null);
     router.push(`/track/${encodeURIComponent(finalId)}`);
   };
@@ -59,46 +60,13 @@ export function TrackLookupModal() {
             </Label>
             <Input
               id="search-app-id"
-              placeholder="e.g. #APP-2024-9981 or 10009823481239102"
+              placeholder="e.g. 10009823481239102 or Application Tracking ID"
               value={appId}
               onChange={(e) => setAppId(e.target.value)}
             />
           </div>
 
-          {/* Quick Mock Sample Chips */}
-          <div className="space-y-1.5">
-            <span className="text-muted-foreground block text-[11px] font-medium">
-              Sample Active Applications for Testing:
-            </span>
-            <div className="flex flex-wrap gap-1.5">
-              <button
-                type="button"
-                onClick={() => handleSearch('#APP-2024-9981')}
-                className="inline-flex items-center gap-1 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-700 transition-colors hover:bg-amber-500/20"
-              >
-                <span>#APP-2024-9981</span>
-                <span className="text-[10px] opacity-75">(L1 Resubmit)</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSearch('#APP-2024-1022')}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#13c2b6]/30 bg-[#f6fbfe] px-2.5 py-1 text-xs font-semibold text-black transition-colors hover:border-[#13c2b6]"
-              >
-                <span>#APP-2024-1022</span>
-                <span className="text-[10px] text-[#27b2d7]">(Dispatched)</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSearch('#App-001')}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#e5e5e5] bg-[#f6fbfe] px-2.5 py-1 text-xs font-semibold text-[#666666] transition-colors hover:border-[#27b2d7] hover:text-black"
-              >
-                <span>#App-001</span>
-                <span className="text-[10px] opacity-75">(In Scrutiny)</span>
-              </button>
-            </div>
-          </div>
-
-          <Button type="submit" className="w-full gap-1.5 font-semibold">
+          <Button type="submit" disabled={!appId.trim()} className="w-full gap-1.5 font-semibold">
             <span>Inspect Live Pipeline</span>
             <ArrowRight className="size-4" />
           </Button>

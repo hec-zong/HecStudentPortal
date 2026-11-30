@@ -49,6 +49,8 @@ export interface StudentProfile {
   cnicFrontUrl?: string;
   cnicBackUrl?: string;
   isCnicVerified: boolean;
+  isEmailVerified?: boolean;
+  isWalletConnected?: boolean;
   profilePictureUrl?: string;
 }
 
@@ -87,6 +89,9 @@ export interface StudentBootstrapData {
   isFirstTimeUser: boolean;
   hasSubmittedApplication: boolean;
   profileCompletionPercentage: number;
+  isEmailVerified?: boolean;
+  isCnicVerified?: boolean;
+  isWalletConnected?: boolean;
   student: StudentProfile;
   pendingTasks: PendingTask[];
   hecWallet: HecWalletItem[];
@@ -428,6 +433,38 @@ export interface ResubmitDocumentPayload {
 
 export interface ApplicationSubmitPayload {
   serviceId: string;
+  applicationId?: string;
   formData: Record<string, unknown>;
   attestationSelection: AttestedDegreeSelection[];
+}
+
+export interface ApplicationDraftData {
+  id: string;
+  applicationId: string;
+  status: string;
+  currentStepIndex: number;
+  currentProcessStep: string;
+  formData: Record<string, unknown>;
+  attestationSelection: AttestedDegreeSelection[];
+  updatedAt?: string;
+}
+
+export interface ActiveDraftResponse {
+  success: boolean;
+  draft: ApplicationDraftData | null;
+}
+
+export interface SaveDraftPayload {
+  applicationId?: string;
+  stepIndex: number;
+  formData: Record<string, unknown>;
+  attestationSelection?: AttestedDegreeSelection[];
+}
+
+export interface SaveDraftResponse {
+  success: boolean;
+  applicationId: string;
+  currentStepIndex: number;
+  message: string;
+  draft?: ApplicationDraftData;
 }

@@ -21,8 +21,22 @@ function AuthCallbackContent() {
   const [statusMessage, setStatusMessage] = React.useState('Verifying credentials with Keycloak IAM...');
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
 
+  // Prevent double execution in React StrictMode
+  const authProcessingRef = React.useRef(false);
+
   React.useEffect(() => {
-    let isCancelled = false;
+    // 0. If user already has an active session (e.g. from page reload or first React mount)
+    if (typeof window !== 'undefined') {
+      const existingToken = localStorage.getItem('hec_student_token');
+      if (existingToken) {
+        loginAsReturning().catch(() => {});
+        router.replace('/dashboard');
+        return;
+      }
+    }
+
+    if (authProcessingRef.current) return;
+    authProcessingRef.current = true;
 
     async function handleAuth() {
       if (errorParam) {
@@ -52,6 +66,15 @@ function AuthCallbackContent() {
         });
 
         if (!tokenRes.success || !tokenRes.tokens?.access_token) {
+          if (typeof window !== 'undefined') {
+            const tokenSaved = localStorage.getItem('hec_student_token');
+            if (tokenSaved) {
+              await loginAsReturning();
+              router.replace('/dashboard');
+              return;
+            }
+          }
+
           throw new Error(tokenRes.error || 'Failed to exchange authorization code for token.');
         }
 
@@ -106,8 +129,6 @@ function AuthCallbackContent() {
 
         await loginAsReturning();
 
-        if (isCancelled) return;
-
         // Determine destination
         let returnUrl = '/dashboard';
         if (state) {
@@ -132,17 +153,12 @@ function AuthCallbackContent() {
 
         router.replace(returnUrl);
       } catch (err: unknown) {
-        if (isCancelled) return;
         const msg = err instanceof Error ? err.message : 'Authentication failed';
         setErrorMessage(msg);
       }
     }
 
     handleAuth();
-
-    return () => {
-      isCancelled = true;
-    };
   }, [code, errorParam, errorDesc, state, router, loginAsReturning]);
 
   return (

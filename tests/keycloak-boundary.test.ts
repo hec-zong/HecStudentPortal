@@ -38,6 +38,28 @@ describe('Keycloak callback boundary', () => {
       await generateCodeChallenge('dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk')
     ).toBe('E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM');
   });
+  it('uses the same RFC 7636 S256 challenge on HTTP without SubtleCrypto', async () => {
+    vi.stubGlobal('crypto', {
+      getRandomValues: webcrypto.getRandomValues.bind(webcrypto),
+    });
+    expect(
+      await generateCodeChallenge('dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk')
+    ).toBe('E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM');
+  });
+  it('uses the public portal origin for protected-page redirects on Docker', () => {
+    vi.stubEnv('NEXT_PUBLIC_APP_URL', 'http://10.179.1.105:3001');
+    try {
+      const response = middleware(
+        new NextRequest('http://0.0.0.0:3001/dashboard')
+      );
+      const location = new URL(response.headers.get('location')!);
+      expect(location.origin).toBe('http://10.179.1.105:3001');
+      expect(location.pathname).toBe('/login');
+      expect(location.searchParams.get('callbackUrl')).toBe('/dashboard');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
   it.each([
     'https://evil.test',
     '//evil.test',

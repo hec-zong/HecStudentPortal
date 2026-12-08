@@ -126,3 +126,7 @@ Backend assignment/eligibility and read-only dossier-open guards are locally imp
 ## 2026-12-07: Uploaded document attestation selection
 
 The live /apply wizard restores authenticated draft Ceph document records into the upload fields, offers an explicit selection panel after uploads using the backend fee-policy mapping, and calculates the fee preview from the selected eligible documents and configured unit rate. Removing or replacing an upload clears its selection; an issued challan locks the billable documents. Laravel remains the authority for document ownership, Ceph existence, fees and payment verification.
+
+## 2026-12-08: Student Portal private IP deployment authentication
+
+The browser uses native Web Crypto SHA-256 when SubtleCrypto is available and the pinned @noble/hashes SHA-256 implementation otherwise, retaining S256 PKCE and secure getRandomValues for the verifier and state. This permits internal HTTP QA without changing the OIDC flow; HTTPS remains required for production credentials and tokens. Protected-page redirects use NEXT_PUBLIC_APP_URL where configured. Live VM acceptance remains pending.

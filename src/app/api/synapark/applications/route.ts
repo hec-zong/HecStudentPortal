@@ -7,7 +7,7 @@ import type { ApplicationSubmitPayload } from '@/types/portal';
  * Returns a summary list of applications for the authenticated student.
  *
  * POST /api/synapark/applications
- * Submits a new application into the Synapark scrutiny pipeline and generates an E-Challan.
+ * Submits a new application into the WIRE scrutiny pipeline and generates an E-Challan.
  */
 export async function GET() {
   try {

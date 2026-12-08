@@ -1,4 +1,9 @@
 'use client';
+import {
+  sessionFetch,
+  expireSession,
+  isPortalTokenValid,
+} from '@/lib/portal-session';
 
 import * as React from 'react';
 import Link from 'next/link';
@@ -38,6 +43,7 @@ import { AuthModal } from '@/components/modals/AuthModal';
 import { TrackLookupModal } from '@/components/modals/TrackLookupModal';
 import { ShareProofModal } from '@/components/modals/ShareProofModal';
 import { useAppStore } from '@/store/use-app-store';
+import { ensureFreshStudentToken } from '@/lib/keycloak';
 import { getApiBaseUrl, getAuthHeaders } from '@/services/portalService';
 
 interface NavItem {
@@ -94,17 +100,39 @@ export function PortalShell({ children }: PortalShellProps) {
   const {
     authStatus,
     studentData,
+    hydrateSession,
     loadStudentBootstrap,
     loginAsFirstTime,
     loginAsReturning,
     logout,
   } = useAppStore();
 
-  const [isMounted, setIsMounted] = React.useState(false);
+  const isMounted = React.useSyncExternalStore(
+    React.useCallback(() => () => {}, []),
+    () => true,
+    () => false
+  );
 
   React.useEffect(() => {
-    setIsMounted(true);
-  }, []);
+    void hydrateSession();
+    const verifySession = async () => {
+      if (typeof window === 'undefined') return;
+      const hasToken = Boolean(localStorage.getItem('hec_student_token'));
+      if (!hasToken) {
+        expireSession();
+        return;
+      }
+      const fresh = await ensureFreshStudentToken();
+      if (!isPortalTokenValid(fresh)) {
+        expireSession();
+      }
+    };
+    void verifySession();
+    const interval = setInterval(() => {
+      void verifySession();
+    }, 30000);
+    return () => clearInterval(interval);
+  }, [hydrateSession, logout]);
 
   // Load student bootstrap if missing
   React.useEffect(() => {
@@ -114,15 +142,20 @@ export function PortalShell({ children }: PortalShellProps) {
   }, [studentData, authStatus, loadStudentBootstrap]);
 
   const [isResendingEmail, setIsResendingEmail] = React.useState(false);
-  const [resendStatusMessage, setResendStatusMessage] = React.useState<string | null>(null);
+  const [resendStatusMessage, setResendStatusMessage] = React.useState<
+    string | null
+  >(null);
 
   const student = studentData?.student;
   const pendingTasks = studentData?.pendingTasks || [];
-  const isCnicVerified = Boolean(studentData?.isCnicVerified ?? student?.isCnicVerified ?? false);
+  const isCnicVerified = Boolean(
+    studentData?.isCnicVerified ?? student?.isCnicVerified ?? false
+  );
   const isEmailVerified = Boolean(
     studentData?.isEmailVerified ??
     student?.isEmailVerified ??
-    (typeof window !== 'undefined' && localStorage.getItem('hec_student_email_verified') === 'true')
+    (typeof window !== 'undefined' &&
+      localStorage.getItem('hec_student_email_verified') === 'true')
   );
 
   // Never show the "ACCOUNT NOT VERIFIED" banner while student data is loading or if the account is verified
@@ -131,6 +164,16 @@ export function PortalShell({ children }: PortalShellProps) {
     Boolean(studentData) &&
     !isEmailVerified &&
     authStatus !== 'logged_out';
+  // Refresh status when the student returns from clicking the verification link.
+  React.useEffect(() => {
+    if (!showUnverifiedBanner) return;
+    const refreshVerification = () => {
+      void loadStudentBootstrap();
+    };
+    window.addEventListener('focus', refreshVerification);
+    return () => window.removeEventListener('focus', refreshVerification);
+  }, [showUnverifiedBanner, loadStudentBootstrap]);
+
   const fullName = student?.fullName || 'Student Applicant';
   const cnic = student?.cnic || '';
   const initials = (fullName.trim() || 'ST')
@@ -145,16 +188,23 @@ export function PortalShell({ children }: PortalShellProps) {
     setIsResendingEmail(true);
     setResendStatusMessage(null);
     try {
-      const res = await fetch(`${getApiBaseUrl()}/student/auth/resend-verification`, {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify({ email: student?.email }),
-      });
+      const res = await sessionFetch(
+        `${getApiBaseUrl()}/student/auth/resend-verification`,
+        {
+          method: 'POST',
+          headers: getAuthHeaders(),
+          body: JSON.stringify({ email: student?.email }),
+        }
+      );
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        setResendStatusMessage('Verification link resent!');
+        setResendStatusMessage(
+          data.message || 'Verification link sent. Please check your email.'
+        );
       } else {
-        setResendStatusMessage(data.message || 'Failed to resend verification email.');
+        setResendStatusMessage(
+          data.message || 'Failed to resend verification email.'
+        );
       }
     } catch {
       setResendStatusMessage('Network error resending email.');
@@ -311,7 +361,6 @@ export function PortalShell({ children }: PortalShellProps) {
                 type="button"
                 onClick={() => {
                   logout();
-                  router.push('/');
                 }}
                 className="rounded-lg p-2 text-[#666666] transition-colors hover:bg-rose-50 hover:text-rose-600"
                 title="Log out session"
@@ -355,7 +404,6 @@ export function PortalShell({ children }: PortalShellProps) {
                 type="button"
                 onClick={() => {
                   logout();
-                  router.push('/');
                 }}
                 className="flex items-center gap-1 text-[#666666] transition-colors hover:text-rose-600"
                 title="Log out session"
@@ -373,15 +421,18 @@ export function PortalShell({ children }: PortalShellProps) {
         {/* Email Verification Alert Banner */}
         {showUnverifiedBanner && (
           <div className="sticky top-0 z-40 flex flex-col items-start justify-between gap-2 border-b border-amber-500 bg-amber-500 px-4 py-2.5 text-black shadow-md sm:flex-row sm:items-center sm:px-6">
-            <div className="flex items-center gap-2.5 text-xs sm:text-sm font-black tracking-wide">
+            <div className="flex items-center gap-2.5 text-xs font-black tracking-wide sm:text-sm">
               <AlertCircle className="size-5 shrink-0 text-black" />
               <span>
-                ACCOUNT NOT VERIFIED: Your student email address is unverified. Please check your email to activate your account.
+                EMAIL NOT VERIFIED: Please verify your email now. Check your
+                inbox or request a new verification link.
               </span>
             </div>
             <div className="flex items-center gap-2">
               {resendStatusMessage && (
-                <span className="text-xs font-bold text-black/80">{resendStatusMessage}</span>
+                <span className="text-xs font-bold text-black/80">
+                  {resendStatusMessage}
+                </span>
               )}
               <Button
                 type="button"
@@ -390,7 +441,7 @@ export function PortalShell({ children }: PortalShellProps) {
                 disabled={isResendingEmail}
                 className="h-7 rounded-lg bg-black px-3 text-xs font-bold text-white hover:bg-black/80"
               >
-                {isResendingEmail ? 'Sending...' : 'Resend Link'}
+                {isResendingEmail ? 'Sending...' : 'Resend verification link'}
               </Button>
             </div>
           </div>
@@ -555,7 +606,6 @@ export function PortalShell({ children }: PortalShellProps) {
                 <DropdownMenuItem
                   onClick={() => {
                     logout();
-                    router.push('/');
                   }}
                   className="text-destructive focus:text-destructive cursor-pointer"
                 >

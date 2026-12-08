@@ -258,7 +258,7 @@ export default function AttestationJourneyPage() {
                 Official Verification Roadmap
               </Badge>
               <Badge variant="secondary" className="text-xs">
-                Synapark Engine v2.4
+                WIRE Engine v2.4
               </Badge>
             </div>
 
@@ -437,7 +437,7 @@ export default function AttestationJourneyPage() {
             <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#e5e5e5] pt-4">
               <div className="flex items-center gap-2 text-xs text-[#666666]">
                 <ShieldCheck className="size-4 text-[#13c2b6]" />
-                <span>HEC Synapark Scrutiny Compliance Verified</span>
+                <span>HEC WIRE Scrutiny Compliance Verified</span>
               </div>
 
               <div className="flex flex-wrap items-center gap-3">

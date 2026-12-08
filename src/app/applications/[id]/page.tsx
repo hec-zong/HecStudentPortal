@@ -31,14 +31,18 @@ import {
   CardDescription,
   CardContent,
 } from '@/components/ui/card';
-import { portalService } from '@/services/portalService';
+import {
+  portalService,
+  type ApplicationDossier,
+} from '@/services/portalService';
 
 export default function ApplicationDetailPage() {
   const params = useParams();
   const router = useRouter();
   const applicationId = typeof params.id === 'string' ? params.id : '';
 
-  const [application, setApplication] = React.useState<any>(null);
+  const [application, setApplication] =
+    React.useState<ApplicationDossier | null>(null);
   const [isLoading, setIsLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -73,7 +77,7 @@ export default function ApplicationDetailPage() {
         <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3">
           <Activity className="size-8 animate-spin text-[#13c2b6]" />
           <p className="text-sm font-medium text-[#666666]">
-            Retrieving application dossier from SynapArk Workflow Engine...
+            Retrieving application dossier from WIRE Workflow Engine...
           </p>
         </div>
       </PortalShell>
@@ -108,7 +112,9 @@ export default function ApplicationDetailPage() {
 
   const applicant = application.applicant || {};
   const challan = application.challan || {};
-  const documents = Array.isArray(application.documents) ? application.documents : [];
+  const documents = Array.isArray(application.documents)
+    ? application.documents
+    : [];
 
   const statusVariant =
     application.status === 'approved' || application.status === 'completed'
@@ -137,7 +143,7 @@ export default function ApplicationDetailPage() {
                   Application #{application.applicationNumber}
                 </h1>
                 <Badge
-                  variant={statusVariant as any}
+                  variant={statusVariant}
                   className="font-mono text-[11px]"
                 >
                   {application.statusLabel || application.status}
@@ -155,7 +161,7 @@ export default function ApplicationDetailPage() {
           <div className="flex items-center gap-2">
             <Link
               href={`/track/${application.applicationNumber}`}
-              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 bg-[#13c2b6] text-xs font-bold text-black hover:bg-[#27b2d7] transition-colors shadow-2xs"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#13c2b6] px-3 py-1.5 text-xs font-bold text-black shadow-2xs transition-colors hover:bg-[#27b2d7]"
             >
               <FileSearch className="size-3.5" />
               <span>Track Live Progress</span>
@@ -177,42 +183,64 @@ export default function ApplicationDetailPage() {
 
           <CardContent className="grid grid-cols-1 gap-4 pt-4 text-xs sm:grid-cols-3">
             <div className="space-y-1">
-              <span className="text-[11px] font-medium text-[#666666]">Full Name</span>
-              <p className="font-bold text-black">{applicant.fullName || 'N/A'}</p>
+              <span className="text-[11px] font-medium text-[#666666]">
+                Full Name
+              </span>
+              <p className="font-bold text-black">
+                {applicant.fullName || 'N/A'}
+              </p>
             </div>
 
             <div className="space-y-1">
-              <span className="text-[11px] font-medium text-[#666666]">Father / Husband Name</span>
-              <p className="font-bold text-black">{applicant.fatherName || 'N/A'}</p>
+              <span className="text-[11px] font-medium text-[#666666]">
+                Father / Husband Name
+              </span>
+              <p className="font-bold text-black">
+                {applicant.fatherName || 'N/A'}
+              </p>
             </div>
 
             <div className="space-y-1">
-              <span className="text-[11px] font-medium text-[#666666]">CNIC / Identity Number</span>
-              <p className="font-mono font-bold text-black">{applicant.cnic || 'N/A'}</p>
+              <span className="text-[11px] font-medium text-[#666666]">
+                CNIC / Identity Number
+              </span>
+              <p className="font-mono font-bold text-black">
+                {applicant.cnic || 'N/A'}
+              </p>
             </div>
 
             <div className="space-y-1">
-              <span className="text-[11px] font-medium text-[#666666]">Email Address</span>
+              <span className="text-[11px] font-medium text-[#666666]">
+                Email Address
+              </span>
               <p className="text-black">{applicant.email || 'N/A'}</p>
             </div>
 
             <div className="space-y-1">
-              <span className="text-[11px] font-medium text-[#666666]">Mobile Phone</span>
+              <span className="text-[11px] font-medium text-[#666666]">
+                Mobile Phone
+              </span>
               <p className="font-mono text-black">{applicant.phone || 'N/A'}</p>
             </div>
 
             <div className="space-y-1">
-              <span className="text-[11px] font-medium text-[#666666]">Date of Birth</span>
+              <span className="text-[11px] font-medium text-[#666666]">
+                Date of Birth
+              </span>
               <p className="font-mono text-black">{applicant.dob || 'N/A'}</p>
             </div>
 
             <div className="space-y-1 sm:col-span-2">
-              <span className="text-[11px] font-medium text-[#666666]">Postal Delivery Address</span>
+              <span className="text-[11px] font-medium text-[#666666]">
+                Postal Delivery Address
+              </span>
               <p className="text-black">{applicant.address || 'N/A'}</p>
             </div>
 
             <div className="space-y-1">
-              <span className="text-[11px] font-medium text-[#666666]">City</span>
+              <span className="text-[11px] font-medium text-[#666666]">
+                City
+              </span>
               <p className="text-black">{applicant.city || 'N/A'}</p>
             </div>
           </CardContent>
@@ -226,44 +254,67 @@ export default function ApplicationDetailPage() {
               <span>2. Higher Education Degree Submitted for Attestation</span>
             </CardTitle>
             <CardDescription className="text-xs text-[#666666]">
-              PQR-indexed qualification records from recognized Pakistani higher education institutions.
+              PQR-indexed qualification records from recognized Pakistani higher
+              education institutions.
             </CardDescription>
           </CardHeader>
 
           <CardContent className="grid grid-cols-1 gap-4 pt-4 text-xs sm:grid-cols-3">
             <div className="space-y-1 sm:col-span-2">
-              <span className="text-[11px] font-medium text-[#666666]">Degree Program Title</span>
+              <span className="text-[11px] font-medium text-[#666666]">
+                Degree Program Title
+              </span>
               <p className="font-bold text-black">{application.degreeTitle}</p>
             </div>
 
             <div className="space-y-1">
-              <span className="text-[11px] font-medium text-[#666666]">Degree Level</span>
+              <span className="text-[11px] font-medium text-[#666666]">
+                Degree Level
+              </span>
               <p className="text-black">{application.degreeLevel}</p>
             </div>
 
             <div className="space-y-1 sm:col-span-2">
-              <span className="text-[11px] font-medium text-[#666666]">Awarding University / Institute</span>
-              <p className="font-bold text-black">{application.universityName}</p>
+              <span className="text-[11px] font-medium text-[#666666]">
+                Awarding University / Institute
+              </span>
+              <p className="font-bold text-black">
+                {application.universityName}
+              </p>
             </div>
 
             <div className="space-y-1">
-              <span className="text-[11px] font-medium text-[#666666]">Passing Year</span>
-              <p className="font-mono font-bold text-black">{application.passingYear}</p>
+              <span className="text-[11px] font-medium text-[#666666]">
+                Passing Year
+              </span>
+              <p className="font-mono font-bold text-black">
+                {application.passingYear}
+              </p>
             </div>
 
             <div className="space-y-1">
-              <span className="text-[11px] font-medium text-[#666666]">Roll / Registration Number</span>
+              <span className="text-[11px] font-medium text-[#666666]">
+                Roll / Registration Number
+              </span>
               <p className="font-mono text-black">{application.rollNumber}</p>
             </div>
 
             <div className="space-y-1">
-              <span className="text-[11px] font-medium text-[#666666]">Total Marks / CGPA Scale</span>
-              <p className="font-mono text-black">{application.totalMarksCgpa}</p>
+              <span className="text-[11px] font-medium text-[#666666]">
+                Total Marks / CGPA Scale
+              </span>
+              <p className="font-mono text-black">
+                {application.totalMarksCgpa}
+              </p>
             </div>
 
             <div className="space-y-1">
-              <span className="text-[11px] font-medium text-[#666666]">Obtained Marks / CGPA</span>
-              <p className="font-mono text-black">{application.obtainedMarksCgpa}</p>
+              <span className="text-[11px] font-medium text-[#666666]">
+                Obtained Marks / CGPA
+              </span>
+              <p className="font-mono text-black">
+                {application.obtainedMarksCgpa}
+              </p>
             </div>
           </CardContent>
         </Card>
@@ -276,20 +327,29 @@ export default function ApplicationDetailPage() {
               <span>3. Secondary & Intermediate Educational Foundation</span>
             </CardTitle>
             <CardDescription className="text-xs text-[#666666]">
-              Prerequisite school qualifications matching IBCC equivalence and gazettes.
+              Prerequisite school qualifications matching IBCC equivalence and
+              gazettes.
             </CardDescription>
           </CardHeader>
 
           <CardContent className="grid grid-cols-1 gap-4 pt-4 text-xs sm:grid-cols-2">
-            <div className="space-y-1 rounded-xl border border-[#e5e5e5] p-3.5 bg-[#f8fafc]">
-              <span className="font-semibold text-black">Secondary School Certificate (Matric / SSC)</span>
-              <p className="text-[#666666] pt-1">Institute: {application.matricInstitute}</p>
+            <div className="space-y-1 rounded-xl border border-[#e5e5e5] bg-[#f8fafc] p-3.5">
+              <span className="font-semibold text-black">
+                Secondary School Certificate (Matric / SSC)
+              </span>
+              <p className="pt-1 text-[#666666]">
+                Institute: {application.matricInstitute}
+              </p>
               <p className="text-[#666666]">Board: {application.matricBoard}</p>
             </div>
 
-            <div className="space-y-1 rounded-xl border border-[#e5e5e5] p-3.5 bg-[#f8fafc]">
-              <span className="font-semibold text-black">Higher Secondary School Certificate (HSSC / Inter)</span>
-              <p className="text-[#666666] pt-1">Institute: {application.interInstitute}</p>
+            <div className="space-y-1 rounded-xl border border-[#e5e5e5] bg-[#f8fafc] p-3.5">
+              <span className="font-semibold text-black">
+                Higher Secondary School Certificate (HSSC / Inter)
+              </span>
+              <p className="pt-1 text-[#666666]">
+                Institute: {application.interInstitute}
+              </p>
               <p className="text-[#666666]">Board: {application.interBoard}</p>
             </div>
           </CardContent>
@@ -303,14 +363,14 @@ export default function ApplicationDetailPage() {
               <span>4. Attached Official Scans & Documents</span>
             </CardTitle>
             <CardDescription className="text-xs text-[#666666]">
-              Uploaded files stored securely in HEC Digital Storage (MinIO / S3).
+              Uploaded files stored securely in HEC Digital Storage (Ceph RGW).
             </CardDescription>
           </CardHeader>
 
           <CardContent className="pt-4">
             {documents.length > 0 ? (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {documents.map((doc: any, idx: number) => (
+                {documents.map((doc, idx) => (
                   <div
                     key={doc.key || idx}
                     className="flex items-center justify-between rounded-xl border border-[#e5e5e5] p-3.5 transition-all hover:bg-[#f6fbfe]"
@@ -340,7 +400,9 @@ export default function ApplicationDetailPage() {
                 ))}
               </div>
             ) : (
-              <p className="text-xs text-[#666666]">No files uploaded for this application.</p>
+              <p className="text-xs text-[#666666]">
+                No files uploaded for this application.
+              </p>
             )}
           </CardContent>
         </Card>
@@ -359,17 +421,27 @@ export default function ApplicationDetailPage() {
 
           <CardContent className="grid grid-cols-1 gap-4 pt-4 text-xs sm:grid-cols-3">
             <div className="space-y-1">
-              <span className="text-[11px] font-medium text-[#666666]">Challan Number</span>
-              <p className="font-mono font-bold text-black">{challan.challanNumber || 'N/A'}</p>
+              <span className="text-[11px] font-medium text-[#666666]">
+                Challan Number
+              </span>
+              <p className="font-mono font-bold text-black">
+                {challan.challanNumber || 'N/A'}
+              </p>
             </div>
 
             <div className="space-y-1">
-              <span className="text-[11px] font-medium text-[#666666]">1-Link PSID</span>
-              <p className="font-mono font-bold text-[#13c2b6]">{challan.psid || 'N/A'}</p>
+              <span className="text-[11px] font-medium text-[#666666]">
+                1-Link PSID
+              </span>
+              <p className="font-mono font-bold text-[#13c2b6]">
+                {challan.psid || 'N/A'}
+              </p>
             </div>
 
             <div className="space-y-1">
-              <span className="text-[11px] font-medium text-[#666666]">Total Amount Paid</span>
+              <span className="text-[11px] font-medium text-[#666666]">
+                Total Amount Paid
+              </span>
               <p className="font-mono font-bold text-black">
                 PKR {challan.totalAmount || challan.amount || 2700}
               </p>

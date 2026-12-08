@@ -29,22 +29,24 @@ import { useAppStore, type AuthStatus } from '@/store/use-app-store';
 export function Navbar() {
   const router = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
+  const isMounted = React.useSyncExternalStore(
+    React.useCallback(() => () => {}, []),
+    () => true,
+    () => false
+  );
   const {
     authStatus,
     studentData,
     setAuthStatus,
     setActiveModal,
     getSmartRoute,
-    loadStudentBootstrap,
+    hydrateSession,
     logout,
   } = useAppStore();
 
   React.useEffect(() => {
-    // Initial bootstrap load on mount
-    if (authStatus !== 'logged_out' && !studentData) {
-      loadStudentBootstrap();
-    }
-  }, [authStatus, studentData, loadStudentBootstrap]);
+    void hydrateSession();
+  }, [hydrateSession]);
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-[#e5e5e5] bg-white/95 backdrop-blur-md">
@@ -65,7 +67,7 @@ export function Navbar() {
             <span>•</span>
             <span className="flex items-center gap-1.5 font-medium text-black">
               <span className="size-2 animate-pulse rounded-full bg-[#13c2b6]" />
-              1-Link Billing & Synapark Live
+              1-Link Billing & WIRE Live
             </span>
           </div>
         </div>
@@ -146,7 +148,7 @@ export function Navbar() {
         {/* Right Actions: Auth */}
         <div className="flex items-center gap-3">
           {/* User Account / Login State */}
-          {authStatus === 'logged_out' ? (
+          {!isMounted || authStatus === 'logged_out' ? (
             <div className="flex items-center gap-2">
               <Button
                 variant="ghost"
@@ -159,7 +161,7 @@ export function Navbar() {
               <Button
                 variant="default"
                 size="sm"
-                onClick={() => setActiveModal('login')}
+                onClick={() => router.push('/signup')}
                 className="bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold shadow-sm sm:text-sm"
               >
                 Register

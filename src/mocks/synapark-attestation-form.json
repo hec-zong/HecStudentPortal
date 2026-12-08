@@ -1,7 +1,7 @@
 {
   "serviceId": "hec-degree-attestation-v2",
   "title": "HEC Degree & Transcript Attestation Service",
-  "description": "Official Higher Education Commission verified attestation workflow connecting Synapark verification engine with the Pakistan Qualification Register (PQR).",
+  "description": "Official Higher Education Commission verified attestation workflow connecting WIRE verification engine with the Pakistan Qualification Register (PQR).",
   "version": "2.4.0",
   "steps": [
     {
@@ -394,7 +394,7 @@
       "stepNumber": 5,
       "title": "Paid Challan Submission & Final Review",
       "shortTitle": "Payment Proof",
-      "description": "Upload proof of payment and submit your application to the Synapark Scrutiny workflow.",
+      "description": "Upload proof of payment and submit your application to the WIRE Scrutiny workflow.",
       "sections": [
         {
           "id": "sec-payment-proof",

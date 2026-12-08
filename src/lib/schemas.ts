@@ -168,12 +168,12 @@ export const resubmitDocumentSchema = z.object({
 export type ResubmitDocumentInput = z.infer<typeof resubmitDocumentSchema>;
 
 // -----------------------------------------------------------------------------
-// 6. DYNAMIC SYNAPARK FORM ZOD GENERATOR
+// 6. DYNAMIC WIRE FORM ZOD GENERATOR
 // -----------------------------------------------------------------------------
 
 /**
- * Dynamically converts Synapark JSON field definitions into a Zod object schema.
- * Allows runtime validation of student input against backend-configured Synapark steps.
+ * Dynamically converts WIRE JSON field definitions into a Zod object schema.
+ * Allows runtime validation of student input against backend-configured WIRE steps.
  */
 export function createDynamicFieldZodSchema(
   field: SynaparkField
@@ -286,7 +286,7 @@ export function createDynamicFieldZodSchema(
 }
 
 /**
- * Builds a composite Zod Object Schema for an entire Synapark Step.
+ * Builds a composite Zod Object Schema for an entire WIRE Step.
  */
 export function createDynamicSynaparkStepZodSchema(
   step: SynaparkStep

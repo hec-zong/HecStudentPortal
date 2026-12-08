@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { PrivateDocumentPreview } from './PrivateDocumentPreview';
 import {
   Upload,
   FileText,
@@ -35,8 +36,10 @@ export interface InlineFileDropzoneProps {
     url: string | undefined,
     fileMetadata?: { name: string; size: string }
   ) => void;
+  onUploadFile?: (file: File) => Promise<string>;
   onOcrExtract?: (data: OcrExtractedData) => void;
   enableOcrScan?: boolean;
+  disabled?: boolean;
 }
 
 export function InlineFileDropzone({
@@ -48,23 +51,62 @@ export function InlineFileDropzone({
   required = false,
   error,
   onFileChange,
+  onUploadFile,
   onOcrExtract,
   enableOcrScan = false,
+  disabled = false,
 }: InlineFileDropzoneProps) {
+  const isMockPlaceholder = Boolean(value && value.includes('/mock/'));
   const [isDragging, setIsDragging] = React.useState(false);
+  const [isUploading, setIsUploading] = React.useState(false);
+  const [uploadError, setUploadError] = React.useState<string | null>(null);
   const [fileName, setFileName] = React.useState<string>(
-    value ? value.split('/').pop() || 'document.pdf' : ''
+    value && !isMockPlaceholder ? label : ''
   );
-  const [fileSize, setFileSize] = React.useState<string>('2.4 MB');
+  const [fileSize, setFileSize] = React.useState<string>('');
   const [isScanningOcr, setIsScanningOcr] = React.useState(false);
   const [ocrSuccess, setOcrSuccess] = React.useState(false);
 
   const fileInputRef = React.useRef<HTMLInputElement>(null);
-  const hasFile = Boolean(value || fileName);
+  const hasFile = Boolean((value && !isMockPlaceholder) || fileName);
 
   const acceptExtensions =
     config?.accept?.join(', ') || '.pdf, .jpg, .jpeg, .png';
   const maxSizeMb = config?.maxSizeMb || 5;
+
+  const processSelectedFile = async (file: File) => {
+    if (disabled) return;
+    const sizeMb = (file.size / (1024 * 1024)).toFixed(2);
+    setUploadError(null);
+
+    if (onUploadFile) {
+      setIsUploading(true);
+      try {
+        const uploadedUrl = await onUploadFile(file);
+        setFileName(file.name);
+        setFileSize(`${sizeMb} MB`);
+        onFileChange(uploadedUrl, { name: file.name, size: `${sizeMb} MB` });
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Failed to upload document.';
+        setUploadError(msg);
+      } finally {
+        setIsUploading(false);
+      }
+      return;
+    }
+
+    if (
+      process.env.NEXT_PUBLIC_USE_MOCK !== 'true' &&
+      process.env.NEXT_PUBLIC_USE_MOCK !== '1'
+    ) {
+      setUploadError(
+        'Document upload is not connected. Please use the application upload form.'
+      );
+      return;
+    }
+    handleSimulatedUpload(file.name, `${sizeMb} MB`);
+  };
 
   const handleSimulatedUpload = (name: string, size = '1.8 MB') => {
     setFileName(name);
@@ -109,8 +151,7 @@ export function InlineFileDropzone({
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
-      handleSimulatedUpload(file.name, `${sizeMb} MB`);
+      void processSelectedFile(file);
     }
   };
 
@@ -119,13 +160,13 @@ export function InlineFileDropzone({
     setIsDragging(false);
     const file = e.dataTransfer.files?.[0];
     if (file) {
-      const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
-      handleSimulatedUpload(file.name, `${sizeMb} MB`);
+      void processSelectedFile(file);
     }
   };
 
   const handleRemove = (e: React.MouseEvent) => {
     e.stopPropagation();
+    if (disabled) return;
     setFileName('');
     onFileChange(undefined);
     if (fileInputRef.current) {
@@ -173,6 +214,7 @@ export function InlineFileDropzone({
       <input
         ref={fileInputRef}
         type="file"
+        disabled={disabled}
         accept={config?.accept?.join(',') || '.pdf,.jpg,.jpeg,.png'}
         onChange={handleFileSelect}
         className="hidden"
@@ -201,8 +243,10 @@ export function InlineFileDropzone({
 
           <div className="space-y-0.5">
             <span className="block text-xs font-semibold text-black">
-              {config?.instruction ||
-                'Click to browse or drop document scan here'}
+              {isUploading
+                ? 'Uploading document to Ceph...'
+                : config?.instruction ||
+                  'Click to browse or drop document scan here'}
             </span>
             <span className="block text-[11px] text-[#666666]">
               Supports {acceptExtensions} (Up to {maxSizeMb} MB)
@@ -219,7 +263,7 @@ export function InlineFileDropzone({
             <div className="min-w-0 space-y-0.5">
               <div className="flex items-center gap-2">
                 <span className="block max-w-[200px] truncate text-xs font-semibold text-black sm:max-w-xs">
-                  {fileName}
+                  {fileName || label || 'Uploaded document'}
                 </span>
                 <Badge
                   variant="approved"
@@ -230,7 +274,7 @@ export function InlineFileDropzone({
               </div>
 
               <span className="block font-mono text-[10px] text-[#666666]">
-                {fileSize} • Scanned Document
+                {fileSize || 'Saved file'} • Scanned Document
               </span>
             </div>
           </div>
@@ -242,6 +286,7 @@ export function InlineFileDropzone({
               size="sm"
               onClick={() => fileInputRef.current?.click()}
               className="h-8 border-[#e5e5e5] bg-white px-2.5 text-xs text-black hover:border-[#27b2d7] hover:bg-[#f6fbfe]"
+              disabled={disabled || isUploading}
               title="Replace file"
             >
               Replace
@@ -253,6 +298,7 @@ export function InlineFileDropzone({
               size="sm"
               onClick={handleRemove}
               className="h-8 px-2 text-[#666666] hover:bg-white hover:text-black"
+              disabled={disabled || isUploading}
               title="Remove document"
             >
               <X className="size-3.5" />
@@ -261,14 +307,15 @@ export function InlineFileDropzone({
         </div>
       )}
 
+      {hasFile && value && <PrivateDocumentPreview reference={value} />}
       {helpText && !error && (
         <p className="text-muted-foreground text-[11px]">{helpText}</p>
       )}
 
-      {error && (
+      {(uploadError || error) && (
         <p className="text-destructive flex items-center gap-1 text-[11px] font-medium">
           <AlertCircle className="size-3" />
-          <span>{error}</span>
+          <span>{uploadError || error}</span>
         </p>
       )}
     </div>

@@ -5,7 +5,7 @@
  *
  * Single source of truth for:
  * 1. Student Session State & Profile (First-time vs. Returning student)
- * 2. Synapark Dynamic JSON Form Schema & Validation
+ * 2. WIRE Dynamic JSON Form Schema & Validation
  * 3. Pakistan Qualification Register (PQR) Master Data
  * 4. Degree Attestation Selection & E-Challan / 1-Link PSID Billing
  * 5. Application Tracking Pipeline & Worker Portal Audit / Rejection Trail
@@ -99,7 +99,7 @@ export interface StudentBootstrapData {
 }
 
 // -----------------------------------------------------------------------------
-// 2. SYNAPARK JSON FORM SCHEMA CONTRACTS
+// 2. WIRE JSON FORM SCHEMA CONTRACTS
 // -----------------------------------------------------------------------------
 
 export type SynaparkFieldType =
@@ -159,11 +159,13 @@ export interface SynaparkField {
   validation?: SynaparkValidationRule;
   conditional?: SynaparkConditionalRule;
   dropzoneConfig?: SynaparkDropzoneConfig;
+  readOnly?: boolean;
   subFields?: SynaparkField[]; // Used when type === 'repeatable_group'
 }
 
 export interface SynaparkSection {
   id: string;
+  sectionId?: string;
   title: string;
   description?: string;
   repeatable?: boolean;
@@ -175,6 +177,7 @@ export interface SynaparkSection {
 
 export interface SynaparkStep {
   id: string;
+  stepId?: string;
   stepNumber: number;
   title: string;
   shortTitle?: string;
@@ -183,6 +186,9 @@ export interface SynaparkStep {
 }
 
 export interface SynaparkFormSchema {
+  prefill?: Record<string, unknown>;
+  data?: { prefill?: Record<string, unknown> };
+  campusOptionsByUniversity?: Record<string, SynaparkFieldOption[]>;
   serviceId: string;
   title: string;
   description: string;
@@ -268,6 +274,8 @@ export type AttestationDocumentType =
   | 'Equivalence_Certificate';
 
 export interface SelectedDocumentItem {
+  id?: string;
+  originalName?: string;
   type: AttestationDocumentType;
   attestOriginal: boolean;
   copiesCount: number;
@@ -377,7 +385,15 @@ export interface CourierDispatchInfo {
   estimatedDelivery: string;
 }
 
+export interface UploadedApplicationDocument {
+  id: string;
+  original_name: string;
+  document_type: string;
+  mime_type?: string;
+}
+
 export interface ApplicationDetail {
+  uploadedDocuments?: UploadedApplicationDocument[];
   id: string; // e.g. "#APP-2024-9981"
   trackingId: string;
   serviceType: string;
@@ -439,6 +455,16 @@ export interface ApplicationSubmitPayload {
 }
 
 export interface ApplicationDraftData {
+  degree_details?: Record<string, unknown>;
+  documents?: unknown[];
+  current_step?: number;
+  updated_at?: string;
+  billing_payload?: {
+    psid?: string;
+    amount_pkr?: number;
+    status?: string;
+    badge?: string;
+  };
   id: string;
   applicationId: string;
   status: string;
@@ -452,9 +478,13 @@ export interface ApplicationDraftData {
 export interface ActiveDraftResponse {
   success: boolean;
   draft: ApplicationDraftData | null;
+  data?: ApplicationDraftData;
 }
 
 export interface SaveDraftPayload {
+  serviceId?: string;
+  degree_details?: Record<string, unknown>;
+  profile_snapshot?: Record<string, unknown>;
   applicationId?: string;
   stepIndex: number;
   formData: Record<string, unknown>;
@@ -467,4 +497,5 @@ export interface SaveDraftResponse {
   currentStepIndex: number;
   message: string;
   draft?: ApplicationDraftData;
+  data?: { id?: string };
 }

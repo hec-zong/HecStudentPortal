@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { PrivateDocumentPreview } from '@/components/dynamic-form/PrivateDocumentPreview';
 import {
   ShieldCheck,
   ShieldAlert,
@@ -48,11 +49,25 @@ export default function ProfilePage() {
   const [saveSuccess, setSaveSuccess] = React.useState(false);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
 
+  const [avatarReference, setAvatarReference] = React.useState<string>();
+  const [profileCnic, setProfileCnic] = React.useState<string | null>(null);
   const [fullName, setFullName] = React.useState(student?.fullName || '');
   const [fatherName, setFatherName] = React.useState(
     student?.fatherOrHusbandName || ''
   );
   const [email, setEmail] = React.useState(student?.email || '');
+  const [dateOfBirth, setDateOfBirth] = React.useState(
+    student?.dateOfBirth || ''
+  );
+  const [nationality, setNationality] = React.useState(
+    student?.nationality || ''
+  );
+  const [domicileProvince, setDomicileProvince] = React.useState(
+    student?.domicileProvince || ''
+  );
+  const [domicileDistrict, setDomicileDistrict] = React.useState(
+    student?.domicileDistrict || ''
+  );
   const [mobile, setMobile] = React.useState(student?.mobileNumber || '');
   const [postalAddress, setPostalAddress] = React.useState(
     student?.postalAddress?.line1 || ''
@@ -68,6 +83,8 @@ export default function ProfilePage() {
   // Sync state if student bootstrap arrives later
   React.useEffect(() => {
     if (student) {
+      // Preserve user edits while synchronizing an asynchronously populated external store.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setFullName((prev) => prev || student.fullName || '');
       setFatherName((prev) => prev || student.fatherOrHusbandName || '');
       setEmail((prev) => prev || student.email || '');
@@ -86,13 +103,21 @@ export default function ProfilePage() {
       .then((data) => {
         if (!isMounted) return;
         if (data) {
+          setDateOfBirth(data.dateOfBirth || '');
+          setNationality(data.nationality || '');
+          setDomicileProvince(data.domicileProvince || '');
+          setDomicileDistrict(data.domicileDistrict || '');
+          setProfileCnic(data.cnic || '');
+          setAvatarReference(data.avatarUrl || undefined);
           if (data.fullName) setFullName(data.fullName);
           if (data.fatherOrHusbandName) setFatherName(data.fatherOrHusbandName);
           if (data.email) setEmail(data.email);
           if (data.mobileNumber) setMobile(data.mobileNumber);
-          if (data.postalAddress?.line1) setPostalAddress(data.postalAddress.line1);
+          if (data.postalAddress?.line1)
+            setPostalAddress(data.postalAddress.line1);
           if (data.postalAddress?.city) setCity(data.postalAddress.city);
-          if (data.postalAddress?.postalCode) setPostalCode(data.postalAddress.postalCode);
+          if (data.postalAddress?.postalCode)
+            setPostalCode(data.postalAddress.postalCode);
           if (Array.isArray(data.qualifications)) {
             setQualifications(data.qualifications);
           }
@@ -100,8 +125,11 @@ export default function ProfilePage() {
         setIsLoading(false);
       })
       .catch((err) => {
-        console.warn('Direct profile fetch fallback to bootstrap:', err);
-        if (isMounted) setIsLoading(false);
+        if (isMounted) {
+          setErrorMessage(
+            err instanceof Error ? err.message : 'Unable to load profile'
+          );
+        }
       });
 
     return () => {
@@ -109,9 +137,10 @@ export default function ProfilePage() {
     };
   }, []);
 
-  const cnic = student?.cnic || 'Unassigned';
+  const cnic = (profileCnic ?? student?.cnic) || '';
   const isCnicVerified = Boolean(student?.isCnicVerified);
-  const completionPercentage = studentData?.profileCompletionPercentage ?? (student ? 80 : 0);
+  const completionPercentage =
+    studentData?.profileCompletionPercentage ?? (student ? 80 : 0);
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -126,13 +155,19 @@ export default function ProfilePage() {
         postalAddress,
         city,
         postalCode,
+        dateOfBirth,
+        nationality,
+        domicileProvince,
+        domicileDistrict,
       });
       setSaveSuccess(true);
       await loadStudentBootstrap();
       setTimeout(() => setSaveSuccess(false), 4000);
-    } catch (err: any) {
+    } catch (err) {
       console.error('Failed to update profile:', err);
-      setErrorMessage(err.message || 'Failed to update profile records.');
+      setErrorMessage(
+        err instanceof Error ? err.message : 'Failed to update profile records.'
+      );
     } finally {
       setIsSaving(false);
     }
@@ -167,17 +202,26 @@ export default function ProfilePage() {
             <div className="flex items-center gap-4 sm:gap-6">
               <div className="relative">
                 <div className="flex size-16 items-center justify-center rounded-2xl border-2 border-[#87cbde]/40 bg-gradient-to-br from-[#13c2b6] to-[#27b2d7] text-2xl font-bold text-black shadow-sm sm:size-20">
-                  {fullName
-                    ? fullName
-                        .split(' ')
-                        .map((n) => n[0])
-                        .slice(0, 2)
-                        .join('')
-                    : 'HE'}
+                  {avatarReference ? (
+                    <PrivateDocumentPreview
+                      reference={avatarReference}
+                      compact
+                    />
+                  ) : fullName ? (
+                    fullName
+                      .split(' ')
+                      .map((n) => n[0])
+                      .slice(0, 2)
+                      .join('')
+                  ) : (
+                    'HE'
+                  )}
                 </div>
                 <div
                   className={`absolute -right-1 -bottom-1 flex size-6 items-center justify-center rounded-full ring-2 ring-white ${
-                    isCnicVerified ? 'bg-[#13c2b6] text-black' : 'bg-amber-500 text-white'
+                    isCnicVerified
+                      ? 'bg-[#13c2b6] text-black'
+                      : 'bg-amber-500 text-white'
                   }`}
                 >
                   {isCnicVerified ? (
@@ -209,8 +253,11 @@ export default function ProfilePage() {
                   )}
                 </div>
                 <p className="font-mono text-xs text-[#666666] sm:text-sm">
-                  HEC-ID: {student?.id?.toUpperCase() || 'STD-PENDING'} • CNIC:{' '}
-                  {cnic}
+                  HEC-ID:{' '}
+                  {student?.id != null
+                    ? String(student.id).toUpperCase()
+                    : 'STD-PENDING'}{' '}
+                  • CNIC: {cnic}
                 </p>
               </div>
             </div>
@@ -287,6 +334,9 @@ export default function ProfilePage() {
                   <div className="relative">
                     <Input
                       value={cnic}
+                      placeholder={
+                        isLoading ? 'Loading CNIC...' : 'CNIC not available'
+                      }
                       disabled
                       className="bg-muted/60 pr-20 font-mono text-xs"
                     />
@@ -294,7 +344,11 @@ export default function ProfilePage() {
                       variant={isCnicVerified ? 'approved' : 'secondary'}
                       className="absolute top-1/2 right-2 -translate-y-1/2 text-[10px]"
                     >
-                      {isCnicVerified ? 'Verified' : 'Locked'}
+                      {isCnicVerified
+                        ? 'Verified'
+                        : cnic
+                          ? 'Registered'
+                          : 'Unavailable'}
                     </Badge>
                   </div>
                 </div>
@@ -302,8 +356,9 @@ export default function ProfilePage() {
                 <div className="space-y-1.5">
                   <Label className="text-xs font-semibold">Date of Birth</Label>
                   <Input
-                    defaultValue={student?.dateOfBirth || '1998-01-01'}
-                    disabled
+                    type="date"
+                    value={dateOfBirth}
+                    onChange={(e) => setDateOfBirth(e.target.value)}
                     className="bg-muted/60 text-xs"
                   />
                 </div>
@@ -313,12 +368,14 @@ export default function ProfilePage() {
                     Domicile District & Province
                   </Label>
                   <Input
-                    defaultValue={
-                      student?.domicileDistrict && student?.domicileProvince
-                        ? `${student.domicileDistrict}, ${student.domicileProvince}`
-                        : student?.domicileProvince || 'Federal Capital, Islamabad'
-                    }
-                    disabled
+                    value={domicileDistrict}
+                    placeholder="District"
+                    onChange={(e) => setDomicileDistrict(e.target.value)}
+                  />
+                  <Input
+                    value={domicileProvince}
+                    placeholder="Province"
+                    onChange={(e) => setDomicileProvince(e.target.value)}
                     className="bg-muted/60 text-xs"
                   />
                 </div>
@@ -326,8 +383,8 @@ export default function ProfilePage() {
                 <div className="space-y-1.5">
                   <Label className="text-xs font-semibold">Nationality</Label>
                   <Input
-                    defaultValue={student?.nationality || 'Pakistani'}
-                    disabled
+                    value={nationality}
+                    onChange={(e) => setNationality(e.target.value)}
                     className="bg-muted/60 text-xs"
                   />
                 </div>
@@ -343,8 +400,8 @@ export default function ProfilePage() {
                 <span>Contact Details & Postal Delivery Address</span>
               </CardTitle>
               <CardDescription className="text-muted-foreground text-xs">
-                Your primary dispatch address for official notifications and secure
-                courier delivery.
+                Your primary dispatch address for official notifications and
+                secure courier delivery.
               </CardDescription>
             </CardHeader>
 
@@ -356,7 +413,7 @@ export default function ProfilePage() {
                   </Label>
                   <Input
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    readOnly
                     type="email"
                     placeholder="email@example.com"
                     className="bg-background text-xs"
@@ -416,7 +473,7 @@ export default function ProfilePage() {
             <CardFooter className="border-border flex justify-end border-t pt-4">
               <Button
                 type="submit"
-                disabled={isSaving}
+                disabled={isSaving || isLoading}
                 className="gap-1.5 bg-[#13c2b6] text-xs font-bold text-black hover:bg-[#27b2d7]"
               >
                 {isSaving ? (
@@ -442,8 +499,8 @@ export default function ProfilePage() {
                 <span>Academic Record & PQR Linkage</span>
               </CardTitle>
               <CardDescription className="text-muted-foreground text-xs">
-                Qualifications retrieved dynamically from your submitted applications
-                and Pakistan Qualification Register.
+                Qualifications retrieved dynamically from your submitted
+                applications and Pakistan Qualification Register.
               </CardDescription>
             </CardHeader>
 
@@ -470,8 +527,8 @@ export default function ProfilePage() {
                       </Badge>
                     </div>
                     <p className="text-muted-foreground text-xs">
-                      {q.degreeTitle} • Roll # {q.rollNumber || 'N/A'} • Class of{' '}
-                      {q.passingYear || '2023'}
+                      {q.degreeTitle} • Roll # {q.rollNumber || 'N/A'} • Class
+                      of {q.passingYear || '2023'}
                     </p>
                   </div>
                 ))
@@ -482,8 +539,8 @@ export default function ProfilePage() {
                     No academic qualifications recorded yet
                   </p>
                   <p className="mt-1 text-[11px] text-[#666666]">
-                    Submit an attestation application via the Apply page to index
-                    your degrees in the National Register.
+                    Submit an attestation application via the Apply page to
+                    index your degrees in the National Register.
                   </p>
                 </div>
               )}

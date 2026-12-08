@@ -3,7 +3,7 @@ import { portalService } from '@/services/portalService';
 
 /**
  * GET /api/synapark/form/[serviceId]
- * Returns the dynamic Synapark JSON Form Schema for the requested service.
+ * Returns the dynamic WIRE JSON Form Schema for the requested service.
  */
 export async function GET(
   _request: NextRequest,
@@ -17,7 +17,7 @@ export async function GET(
     const message =
       error instanceof Error
         ? error.message
-        : 'Failed to fetch Synapark form schema';
+        : 'Failed to fetch WIRE form schema';
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

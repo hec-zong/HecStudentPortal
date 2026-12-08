@@ -82,7 +82,7 @@ export default function LandingPage() {
             <p className="max-w-2xl text-base leading-relaxed text-[#666666] sm:text-lg">
               The unified national gateway for Pakistani university degrees,
               transcripts, and diplomas. Backed by the{' '}
-              <strong className="text-black">Synapark Workflow Engine</strong>,
+              <strong className="text-black">WIRE Workflow Engine</strong>,
               Pakistan Qualification Register (PQR), and automated{' '}
               <strong className="text-black">1-Link 17-digit PSID</strong>{' '}
               challan settlements.
@@ -238,7 +238,7 @@ export default function LandingPage() {
                     <Search className="size-6 text-[#13c2b6]" />
                   </div>
                   <Badge variant="inProgress" className="text-[10px]">
-                    Live Synapark
+                    Live WIRE
                   </Badge>
                 </div>
                 <div>

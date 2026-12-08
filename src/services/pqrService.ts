@@ -1,3 +1,4 @@
+import { sessionFetch } from '@/lib/portal-session';
 import type {
   PqrMasterData,
   PqrUniversity,
@@ -7,7 +8,11 @@ import type {
 } from '@/types/portal';
 
 import pqrDataFixture from '@/mocks/pqr-data.json';
-import { isMockMode, getApiBaseUrl } from '@/services/portalService';
+import {
+  isMockMode,
+  getApiBaseUrl,
+  getAuthHeaders,
+} from '@/services/portalService';
 
 async function simulateLatency(ms = 80): Promise<void> {
   if (typeof window !== 'undefined' || process.env.NODE_ENV !== 'test') {
@@ -33,7 +38,8 @@ export const pqrService = {
       return pqrDataFixture as unknown as PqrMasterData;
     }
 
-    const res = await fetch(`${getApiBaseUrl()}/pqr/master-data`, {
+    const res = await sessionFetch(`${getApiBaseUrl()}/pqr/master-data`, {
+      headers: getAuthHeaders(),
       cache: 'no-store',
     });
     if (!res.ok) throw new Error(`PQR Master Data failed: HTTP ${res.status}`);
@@ -84,9 +90,9 @@ export const pqrService = {
     if (query) searchParams.set('search', query);
     if (province) searchParams.set('province', province);
 
-    const res = await fetch(
+    const res = await sessionFetch(
       `${getApiBaseUrl()}/pqr/universities?${searchParams.toString()}`,
-      { cache: 'no-store' }
+      { headers: getAuthHeaders(), cache: 'no-store' }
     );
     if (!res.ok) throw new Error(`Universities failed: HTTP ${res.status}`);
     return res.json();
@@ -115,9 +121,9 @@ export const pqrService = {
     if (universityId) searchParams.set('universityId', universityId);
     if (degreeLevelId) searchParams.set('degreeLevelId', degreeLevelId);
 
-    const res = await fetch(
+    const res = await sessionFetch(
       `${getApiBaseUrl()}/pqr/programs?${searchParams.toString()}`,
-      { cache: 'no-store' }
+      { headers: getAuthHeaders(), cache: 'no-store' }
     );
     if (!res.ok) throw new Error(`Programs failed: HTTP ${res.status}`);
     return res.json();
@@ -145,9 +151,9 @@ export const pqrService = {
     if (province) searchParams.set('province', province);
     if (type) searchParams.set('type', type);
 
-    const res = await fetch(
+    const res = await sessionFetch(
       `${getApiBaseUrl()}/pqr/boards?${searchParams.toString()}`,
-      { cache: 'no-store' }
+      { headers: getAuthHeaders(), cache: 'no-store' }
     );
     if (!res.ok) throw new Error(`Boards failed: HTTP ${res.status}`);
     return res.json();

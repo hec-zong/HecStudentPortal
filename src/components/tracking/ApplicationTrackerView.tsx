@@ -22,6 +22,7 @@ import {
   Copy,
   Check,
   Eye,
+  Download,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -65,7 +66,8 @@ export function ApplicationTrackerView({
   const [activeAppDetail, setActiveAppDetail] =
     React.useState<ApplicationDetail | null>(null);
   const isLoadingDetail =
-    Boolean(selectedAppId) && (!activeAppDetail || activeAppDetail.id !== selectedAppId);
+    Boolean(selectedAppId) &&
+    (!activeAppDetail || activeAppDetail.id !== selectedAppId);
 
   // Filters & Search
   const [statusFilter, setStatusFilter] =
@@ -115,6 +117,8 @@ export function ApplicationTrackerView({
   React.useEffect(() => {
     let isMounted = true;
     if (!selectedAppId) {
+      // Clear the previously selected application when the selection is removed.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setActiveAppDetail(null);
       return;
     }
@@ -134,10 +138,7 @@ export function ApplicationTrackerView({
         }
       })
       .catch((err) => {
-        console.warn(
-          `Application ${selectedAppId} tracking not found:`,
-          err
-        );
+        console.warn(`Application ${selectedAppId} tracking not found:`, err);
         if (isMounted) {
           setActiveAppDetail(null);
         }
@@ -200,7 +201,8 @@ export function ApplicationTrackerView({
 
   // Filter applications list
   const filteredApplications = React.useMemo(() => {
-    return applications.filter((app) => {
+    const safeApps = Array.isArray(applications) ? applications : [];
+    return safeApps.filter((app) => {
       // Status filter
       if (statusFilter === 'IN_PROCESS' && app.status !== 'in_progress')
         return false;
@@ -218,9 +220,11 @@ export function ApplicationTrackerView({
       // Search query filter
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase().trim();
-        const matchesId = app.id.toLowerCase().includes(q);
-        const matchesService = app.serviceName.toLowerCase().includes(q);
-        const matchesStage = app.currentStage.toLowerCase().includes(q);
+        const matchesId = (app.id || '').toLowerCase().includes(q);
+        const matchesService = (app.serviceName || '')
+          .toLowerCase()
+          .includes(q);
+        const matchesStage = (app.currentStage || '').toLowerCase().includes(q);
         if (!matchesId && !matchesService && !matchesStage) return false;
       }
 
@@ -297,7 +301,7 @@ export function ApplicationTrackerView({
               ? 'MINTED'
               : stageName === 'submitted'
                 ? 'PAID / SUBMITTED'
-                : 'COMPLETED'}
+                : 'APPROVED'}
           </span>
         );
       case 'in_progress':
@@ -338,7 +342,7 @@ export function ApplicationTrackerView({
               </h3>
               <p className="max-w-2xl text-xs leading-relaxed text-[#666666]">
                 Your attestation dossier (<strong>{selectedAppId}</strong>) has
-                been logged in the Synapark workflow engine. Preliminary
+                been logged in the WIRE workflow engine. Preliminary
                 verification by the Scrutiny Desk is underway. You will receive
                 real-time alerts as controllers endorse each stage.
               </p>
@@ -478,11 +482,13 @@ export function ApplicationTrackerView({
                           <div className="text-muted-foreground flex items-center gap-2 text-[10px]">
                             <span>
                               Submitted:{' '}
-                              {new Date(app.submittedAt).toLocaleDateString()}
+                              {app.submittedAt
+                                ? new Date(app.submittedAt).toLocaleDateString()
+                                : 'Draft'}
                             </span>
                             <span>&bull;</span>
                             <span className="text-foreground font-mono font-medium">
-                              PKR {app.amountPaid.toLocaleString()}
+                              PKR {(app.amountPaid ?? 0).toLocaleString()}
                             </span>
                           </div>
                         </div>
@@ -536,7 +542,8 @@ export function ApplicationTrackerView({
                 No application submitted yet
               </h3>
               <p className="text-muted-foreground mt-1 text-xs">
-                You have not submitted any applications for attestation or equivalence.
+                You have not submitted any applications for attestation or
+                equivalence.
               </p>
               <Button
                 type="button"
@@ -923,20 +930,58 @@ export function ApplicationTrackerView({
                       <div className="flex flex-wrap gap-1.5 pt-1">
                         {deg.selectedDocuments.map((doc, idx) => (
                           <Badge
-                            key={idx}
+                            key={doc.id || idx}
                             variant="outline"
                             className="text-[9px]"
                           >
-                            {doc.type} (
-                            {doc.attestOriginal
-                              ? 'Original'
-                              : `${doc.copiesCount} copies`}
-                            )
+                            {doc.originalName || doc.type}
                           </Badge>
                         ))}
                       </div>
                     </div>
                   ))}
+
+                  {/* Uploaded Documents with Download */}
+                  {Array.isArray(activeAppDetail.uploadedDocuments) &&
+                    activeAppDetail.uploadedDocuments.length > 0 && (
+                      <div className="border-border space-y-2 rounded-xl border bg-white p-3.5">
+                        <span className="text-muted-foreground block text-[10px] font-bold uppercase">
+                          Uploaded Supporting Documents
+                        </span>
+                        <div className="divide-y divide-slate-100">
+                          {activeAppDetail.uploadedDocuments.map((doc) => (
+                            <div
+                              key={doc.id}
+                              className="flex items-center justify-between gap-2 py-2 first:pt-0 last:pb-0"
+                            >
+                              <div className="min-w-0">
+                                <p className="truncate font-semibold text-black">
+                                  {doc.original_name}
+                                </p>
+                                <p className="text-[10px] text-[#666666]">
+                                  {doc.document_type}
+                                </p>
+                              </div>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                  portalService.downloadStudentDocument(
+                                    doc.id,
+                                    doc.original_name
+                                  )
+                                }
+                                className="h-7 shrink-0 gap-1 border-[#e5e5e5] px-2.5 text-[11px] font-semibold hover:border-[#13c2b6] hover:text-[#13c2b6]"
+                              >
+                                <Download className="size-3" />
+                                <span>Download</span>
+                              </Button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
 
                   {/* 1-Link PSID Settlement Details */}
                   <div className="border-border bg-muted/30 flex items-center justify-between rounded-xl border p-3">

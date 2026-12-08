@@ -1,3 +1,4 @@
+import { sessionFetch } from '@/lib/portal-session';
 /**
  * Typed fetch wrapper for API calls.
  * Normalizes errors and enforces authentication headers when auth is added.
@@ -6,7 +7,7 @@ export async function apiClient<T>(
   url: string,
   options?: RequestInit
 ): Promise<T> {
-  const response = await fetch(url, {
+  const response = await sessionFetch(url, {
     ...options,
     headers: {
       'Content-Type': 'application/json',

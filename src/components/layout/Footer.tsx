@@ -41,7 +41,7 @@ export function Footer() {
                 variant="outline"
                 className="border-[#87cbde] bg-[#87cbde]/20 text-xs font-medium text-black"
               >
-                Synapark Workflow Engine v2.4
+                WIRE Workflow Engine v2.4
               </Badge>
               <Badge
                 variant="outline"

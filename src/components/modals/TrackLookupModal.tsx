@@ -42,7 +42,7 @@ export function TrackLookupModal() {
             Track Application Status
           </DialogTitle>
           <DialogDescription className="text-sm text-[#666666]">
-            Enter your Synapark Application ID or 1-Link PSID to view real-time
+            Enter your WIRE Application ID or 1-Link PSID to view real-time
             scrutiny stages and controller comments.
           </DialogDescription>
         </DialogHeader>
@@ -66,7 +66,11 @@ export function TrackLookupModal() {
             />
           </div>
 
-          <Button type="submit" disabled={!appId.trim()} className="w-full gap-1.5 font-semibold">
+          <Button
+            type="submit"
+            disabled={!appId.trim()}
+            className="w-full gap-1.5 font-semibold"
+          >
             <span>Inspect Live Pipeline</span>
             <ArrowRight className="size-4" />
           </Button>

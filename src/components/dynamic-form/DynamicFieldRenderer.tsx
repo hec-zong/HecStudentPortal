@@ -48,6 +48,7 @@ export interface DynamicFieldRendererProps {
   formValues: Record<string, unknown>;
   error?: string;
   readOnly?: boolean;
+  onUploadFile?: (fieldName: string, file: File) => Promise<string>;
   onOcrExtract?: (ocrData: OcrExtractedData) => void;
 }
 
@@ -58,17 +59,22 @@ export function DynamicFieldRenderer({
   formValues,
   error,
   readOnly,
+  onUploadFile,
   onOcrExtract,
 }: DynamicFieldRendererProps) {
   const visible = isFieldVisible(field, formValues);
   if (!visible) return null;
 
-  const isRequired = Boolean(field.validation?.required);
-  const isReadOnly = Boolean(readOnly || (field as any).readOnly);
+  const isRequired = Boolean(
+    field.validation?.required || (field as { required?: boolean }).required
+  );
+  const isReadOnly = Boolean(readOnly || field.readOnly);
 
   switch (field.type) {
     case 'repeatable_group': {
-      const items = Array.isArray(value) ? (value as Record<string, unknown>[]) : [];
+      const items = Array.isArray(value)
+        ? (value as Record<string, unknown>[])
+        : [];
       const subFields = field.subFields || [];
 
       const handleAddItem = () => {
@@ -84,7 +90,11 @@ export function DynamicFieldRenderer({
         onChange(updated);
       };
 
-      const handleItemFieldChange = (itemIdx: number, fieldName: string, val: unknown) => {
+      const handleItemFieldChange = (
+        itemIdx: number,
+        fieldName: string,
+        val: unknown
+      ) => {
         const updated = items.map((item, i) => {
           if (i !== itemIdx) return item;
           return { ...item, [fieldName]: val };
@@ -93,14 +103,26 @@ export function DynamicFieldRenderer({
       };
 
       return (
-        <div className="space-y-3 col-span-full">
+        <div className="col-span-full space-y-3">
           <div className="flex items-center justify-between">
             <div>
-              <Label className="text-foreground text-xs font-bold">{field.label}</Label>
-              {field.helpText && <p className="text-muted-foreground text-[11px]">{field.helpText}</p>}
+              <Label className="text-foreground text-xs font-bold">
+                {field.label}
+              </Label>
+              {field.helpText && (
+                <p className="text-muted-foreground text-[11px]">
+                  {field.helpText}
+                </p>
+              )}
             </div>
             {!isReadOnly && (
-              <Button type="button" variant="outline" size="sm" onClick={handleAddItem} className="gap-1 text-xs">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleAddItem}
+                className="gap-1 text-xs"
+              >
                 <Plus className="size-3.5" />
                 <span>Add Entry</span>
               </Button>
@@ -109,31 +131,38 @@ export function DynamicFieldRenderer({
 
           {items.length === 0 ? (
             <div className="rounded-xl border border-dashed border-[#e5e5e5] p-4 text-center text-xs text-[#666666]">
-              No entries added yet. {!isReadOnly && 'Click "Add Entry" to add one.'}
+              No entries added yet.{' '}
+              {!isReadOnly && 'Click "Add Entry" to add one.'}
             </div>
           ) : (
             <div className="space-y-3">
               {items.map((item, idx) => (
-                <div key={idx} className="relative rounded-xl border border-[#e5e5e5] bg-[#fcfdfe] p-4 shadow-sm">
+                <div
+                  key={idx}
+                  className="relative rounded-xl border border-[#e5e5e5] bg-[#fcfdfe] p-4 shadow-sm"
+                >
                   {!isReadOnly && items.length > 1 && (
                     <button
                       type="button"
                       onClick={() => handleRemoveItem(idx)}
-                      className="absolute right-3 top-3 text-[#666666] hover:text-red-500 transition-colors"
+                      className="absolute top-3 right-3 text-[#666666] transition-colors hover:text-red-500"
                       title="Remove entry"
                     >
                       <Trash2 className="size-4" />
                     </button>
                   )}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
                     {subFields.map((sf) => (
                       <DynamicFieldRenderer
                         key={sf.id || sf.name}
                         field={sf}
                         value={item[sf.name]}
-                        onChange={(newVal) => handleItemFieldChange(idx, sf.name, newVal)}
+                        onChange={(newVal) =>
+                          handleItemFieldChange(idx, sf.name, newVal)
+                        }
                         formValues={item}
                         readOnly={isReadOnly}
+                        onUploadFile={onUploadFile}
                       />
                     ))}
                   </div>
@@ -156,7 +185,11 @@ export function DynamicFieldRenderer({
           required={isRequired}
           error={error}
           onFileChange={(url) => onChange(url || '')}
+          onUploadFile={
+            onUploadFile ? (file) => onUploadFile(field.name, file) : undefined
+          }
           onOcrExtract={onOcrExtract}
+          disabled={isReadOnly}
           enableOcrScan={field.name.toLowerCase().includes('cnic')}
         />
       );
@@ -166,7 +199,8 @@ export function DynamicFieldRenderer({
         <div className="space-y-1">
           <div className="border-border bg-card flex items-start gap-2.5 rounded-xl border p-3">
             <Checkbox
-              checked={Boolean(value)}
+              checked={value === true || value === 1 || value === '1'}
+              disabled={isReadOnly}
               onCheckedChange={(checked) => onChange(Boolean(checked))}
             />
             <div className="space-y-0.5">
@@ -360,7 +394,10 @@ export function DynamicFieldRenderer({
               )}
             </Label>
             {isReadOnly && (
-              <Badge variant="outline" className="border-[#13c2b6]/40 bg-[#f6fbfe] text-[9px] text-[#27b2d7] gap-1 py-0">
+              <Badge
+                variant="outline"
+                className="gap-1 border-[#13c2b6]/40 bg-[#f6fbfe] py-0 text-[9px] text-[#27b2d7]"
+              >
                 <ShieldCheck className="size-2.5 text-[#13c2b6]" /> Verified
               </Badge>
             )}
@@ -379,7 +416,7 @@ export function DynamicFieldRenderer({
               onChange(e.target.value === '' ? '' : Number(e.target.value))
             }
             placeholder={field.placeholder}
-            className={`text-xs ${isReadOnly ? 'bg-[#f6fbfe] cursor-not-allowed border-[#e5e5e5] text-slate-800 font-medium' : ''} ${error ? 'border-destructive' : ''}`}
+            className={`text-xs ${isReadOnly ? 'cursor-not-allowed border-[#e5e5e5] bg-[#f6fbfe] font-medium text-slate-800' : ''} ${error ? 'border-destructive' : ''}`}
           />
 
           {field.helpText && !error && (
@@ -408,8 +445,12 @@ export function DynamicFieldRenderer({
               )}
             </Label>
             {isReadOnly && (
-              <Badge variant="outline" className="border-[#13c2b6]/40 bg-[#f6fbfe] text-[9px] text-[#27b2d7] gap-1 py-0">
-                <ShieldCheck className="size-2.5 text-[#13c2b6]" /> Verified Identity
+              <Badge
+                variant="outline"
+                className="gap-1 border-[#13c2b6]/40 bg-[#f6fbfe] py-0 text-[9px] text-[#27b2d7]"
+              >
+                <ShieldCheck className="size-2.5 text-[#13c2b6]" /> Verified
+                Identity
               </Badge>
             )}
           </div>
@@ -421,7 +462,7 @@ export function DynamicFieldRenderer({
             value={typeof value === 'string' ? value : ''}
             onChange={(e) => onChange(e.target.value)}
             placeholder={field.placeholder}
-            className={`text-xs ${isReadOnly ? 'bg-[#f6fbfe] cursor-not-allowed border-[#e5e5e5] text-slate-800 font-medium' : ''} ${error ? 'border-destructive' : ''}`}
+            className={`text-xs ${isReadOnly ? 'cursor-not-allowed border-[#e5e5e5] bg-[#f6fbfe] font-medium text-slate-800' : ''} ${error ? 'border-destructive' : ''}`}
           />
 
           {field.helpText && !error && (

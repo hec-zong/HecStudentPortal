@@ -1,5 +1,9 @@
+import { sessionFetch } from '@/lib/portal-session';
 import type {
   StudentBootstrapData,
+  StudentProfile,
+  UploadedApplicationDocument,
+  OverallApplicationStatus,
   SynaparkFormSchema,
   ApplicationSummary,
   ApplicationDetail,
@@ -88,9 +92,116 @@ const inMemoryApplications: Record<string, ApplicationDetail> = JSON.parse(
  *   Returns enriched fixtures with realistic latency.
  *
  * In Live Mode (NEXT_PUBLIC_USE_MOCK=false):
- *   Transparently proxies requests to the backend endpoints (Synapark engine,
+ *   Transparently proxies requests to the backend endpoints (WIRE engine,
  *   PQR registry, and 1-Link PSID billing API).
  */
+type RawStudentProfile = Partial<StudentProfile> &
+  Record<string, unknown> & {
+    full_name?: string;
+    phone?: string;
+    address?: string;
+    email_verified?: boolean;
+    emailVerified?: boolean;
+    profile_data?: Record<string, string>;
+    profileData?: Record<string, string>;
+    avatarUrl?: string;
+    qualifications?: {
+      id: string;
+      institution: string;
+      degreeTitle: string;
+      level?: string;
+      passingYear?: number | string;
+      rollNumber?: string;
+      status?: string;
+      isAttested?: boolean;
+    }[];
+  };
+
+export interface ApplicationDossier {
+  applicationNumber: string;
+  status: string;
+  statusLabel?: string;
+  trackingId: string;
+  submittedAt: string;
+  degreeTitle?: string;
+  degreeLevel?: string;
+  universityName?: string;
+  passingYear?: string | number;
+  rollNumber?: string;
+  totalMarksCgpa?: string | number;
+  obtainedMarksCgpa?: string | number;
+  matricInstitute?: string;
+  matricBoard?: string;
+  interInstitute?: string;
+  interBoard?: string;
+  applicant?: Partial<
+    Record<
+      | 'fullName'
+      | 'fatherName'
+      | 'cnic'
+      | 'email'
+      | 'phone'
+      | 'dob'
+      | 'address'
+      | 'city',
+      string
+    >
+  >;
+  challan?: Partial<{
+    challanNumber: string;
+    psid: string;
+    totalAmount: number;
+    amount: number;
+  }>;
+  documents?: { key?: string; label: string; fileName: string; url: string }[];
+}
+
+type RawApplicationSummary = Partial<ApplicationSummary> & {
+  trackingId?: string;
+  application_number?: string;
+  degree_details?: { degree_program_title?: string };
+  current_step_name?: string;
+  submitted_at?: string;
+  updated_at?: string;
+  billing_payload?: { amount_pkr?: number };
+  degreeCount?: number;
+};
+
+type BillingResponseFields = {
+  amount_pkr?: number;
+  badge?: string;
+  message?: string;
+  data?: { psid?: string; amount_pkr?: number; badge?: string };
+};
+
+function normalizeStudentProfile(raw: RawStudentProfile) {
+  const p = raw.profile_data ?? raw.profileData ?? {};
+  return {
+    ...raw,
+    id: raw.id == null ? '' : String(raw.id),
+    fullName: raw.full_name ?? raw.fullName ?? '',
+    fatherOrHusbandName: p.father_name ?? raw.fatherOrHusbandName ?? '',
+    dateOfBirth: String(p.date_of_birth ?? raw.dateOfBirth ?? '').slice(0, 10),
+    gender: p.gender ?? raw.gender ?? '',
+    maritalStatus: p.marital_status ?? raw.maritalStatus ?? '',
+    nationality: p.nationality_country ?? raw.nationality ?? '',
+    domicileProvince: p.domicile_province ?? raw.domicileProvince ?? '',
+    domicileDistrict: p.domicile_district ?? raw.domicileDistrict ?? '',
+    mobileNumber:
+      raw.phone || p.contact_phone || p.phone_number || raw.mobileNumber || '',
+    postalAddress: {
+      ...raw.postalAddress,
+      line1: raw.address || p.contact_address || raw.postalAddress?.line1 || '',
+      city: p.contact_city ?? raw.postalAddress?.city ?? '',
+      postalCode: p.contact_postal_code ?? raw.postalAddress?.postalCode ?? '',
+      district: p.contact_district ?? '',
+      country: p.contact_country ?? '',
+    },
+    isEmailVerified:
+      raw.email_verified ?? raw.emailVerified ?? raw.isEmailVerified ?? false,
+  };
+}
+
 export const portalService = {
   /**
    * Fetch initial student session state (Profile, HEC Wallet, Pending Tasks).
@@ -106,42 +217,59 @@ export const portalService = {
       return studentPortalFixture.returningUserBootstrap as unknown as StudentBootstrapData;
     }
 
-    const res = await fetch(`${getApiBaseUrl()}/student/bootstrap`, {
+    const res = await sessionFetch(`${getApiBaseUrl()}/student/bootstrap`, {
       headers: getAuthHeaders(),
       cache: 'no-store',
     });
     if (!res.ok) throw new Error(`Bootstrap failed: HTTP ${res.status}`);
-    return res.json();
+    const json = await res.json();
+    const data = json.data ?? json;
+    return { ...data, student: normalizeStudentProfile(data.student ?? {}) };
   },
 
   /**
    * Fetch student profile and verified academic qualifications from database.
    */
-  async getStudentProfile(): Promise<any> {
-    const res = await fetch(`${getApiBaseUrl()}/student/profile`, {
+  async getStudentProfile() {
+    const res = await sessionFetch(`${getApiBaseUrl()}/student/profile`, {
       headers: getAuthHeaders(),
       cache: 'no-store',
     });
     if (!res.ok) throw new Error(`Profile fetch failed: HTTP ${res.status}`);
     const json = await res.json();
-    return json.data || json;
+    return normalizeStudentProfile(json.data || json);
   },
 
   /**
    * Save updated student profile details to database.
    */
-  async updateStudentProfile(payload: Record<string, any>): Promise<any> {
-    const res = await fetch(`${getApiBaseUrl()}/student/profile`, {
+  async updateStudentProfile(
+    payload: Record<string, unknown>
+  ): Promise<unknown> {
+    const res = await sessionFetch(`${getApiBaseUrl()}/student/profile`, {
       method: 'POST',
       headers: getAuthHeaders(),
-      body: JSON.stringify(payload),
+      body: JSON.stringify({
+        full_name: payload.fullName,
+        phone: payload.mobileNumber,
+        address: payload.postalAddress,
+        profile_data: {
+          father_name: payload.fatherName,
+          contact_city: payload.city,
+          contact_postal_code: payload.postalCode,
+          date_of_birth: payload.dateOfBirth,
+          nationality_country: payload.nationality,
+          domicile_province: payload.domicileProvince,
+          domicile_district: payload.domicileDistrict,
+        },
+      }),
     });
     if (!res.ok) throw new Error(`Profile update failed: HTTP ${res.status}`);
     return res.json();
   },
 
   /**
-   * Fetch the dynamic Synapark JSON Form Schema for a given service.
+   * Fetch the dynamic WIRE JSON Form Schema for a given service.
    */
   async getSynaparkForm(
     serviceId = 'hec-degree-attestation-v2'
@@ -151,10 +279,14 @@ export const portalService = {
       return synaparkFormFixture as unknown as SynaparkFormSchema;
     }
 
-    const res = await fetch(`${getApiBaseUrl()}/synapark/form/${serviceId}`, {
-      headers: getAuthHeaders(),
-    });
-    if (!res.ok) throw new Error(`Synapark Form failed: HTTP ${res.status}`);
+    const res = await sessionFetch(
+      `${getApiBaseUrl()}/synapark/form/${serviceId}`,
+      {
+        headers: getAuthHeaders(),
+        cache: 'no-store',
+      }
+    );
+    if (!res.ok) throw new Error(`WIRE Form failed: HTTP ${res.status}`);
     return res.json();
   },
 
@@ -168,12 +300,36 @@ export const portalService = {
         .recentApplications as ApplicationSummary[];
     }
 
-    const res = await fetch(`${getApiBaseUrl()}/synapark/applications`, {
+    const res = await sessionFetch(`${getApiBaseUrl()}/synapark/applications`, {
       headers: getAuthHeaders(),
     });
     if (!res.ok)
       throw new Error(`Applications fetch failed: HTTP ${res.status}`);
-    return res.json();
+    const json = await res.json();
+    const list = Array.isArray(json)
+      ? json
+      : Array.isArray(json?.data)
+        ? json.data
+        : [];
+    return list.map((a: RawApplicationSummary) => ({
+      ...a,
+      id: String(a.id ?? ''),
+      trackingId: a.trackingId || a.application_number || String(a.id ?? ''),
+      serviceName:
+        a.serviceName ||
+        a.degree_details?.degree_program_title ||
+        'Degree Attestation',
+      currentStage:
+        a.currentStage || a.current_step_name || a.status || 'Draft',
+      status: a.status || 'draft',
+      submittedAt:
+        a.submittedAt ||
+        a.submitted_at ||
+        a.updated_at ||
+        new Date().toISOString(),
+      amountPaid: Number(a.amountPaid ?? a.billing_payload?.amount_pkr ?? 0),
+      degreeCount: Number(a.degreeCount ?? 1),
+    }));
   },
 
   /**
@@ -195,7 +351,7 @@ export const portalService = {
       return app;
     }
 
-    const res = await fetch(
+    const res = await sessionFetch(
       `${getApiBaseUrl()}/synapark/applications/${encodeURIComponent(applicationId)}/track`,
       {
         headers: getAuthHeaders(),
@@ -204,18 +360,166 @@ export const portalService = {
     if (!res.ok) {
       throw new Error(`Tracking failed: HTTP ${res.status}`);
     }
-    return res.json();
+    const json = await res.json();
+    const d = json?.data || json;
+    const deg = d.degree_details || {};
+    const stepKey = String(d.currentStep || 'hec_scrutiny').toLowerCase();
+    const rawStatus = String(d.status || 'submitted').toLowerCase();
+
+    const stepOrder = [
+      'hec_scrutiny',
+      'university_l1',
+      'university_l2',
+      'hec_attestation',
+    ];
+    const currentIdx =
+      rawStatus === 'approved' ? 3 : Math.max(0, stepOrder.indexOf(stepKey));
+
+    const stageLabels = [
+      { stage: 'scrutiny', name: 'HEC Initial Scrutiny' },
+      { stage: 'l1_controller', name: 'University Controller L1' },
+      { stage: 'l2_controller', name: 'University Controller L2' },
+      { stage: 'attestation', name: 'HEC Final Attestation' },
+    ];
+
+    const stages = stageLabels.map((s, idx) => {
+      let stageStatus:
+        | 'approved'
+        | 'in_progress'
+        | 'pending'
+        | 'rejected'
+        | 'resubmit_required' = 'pending';
+      if (rawStatus === 'approved') {
+        stageStatus = 'approved';
+      } else if (idx < currentIdx) {
+        stageStatus = 'approved';
+      } else if (idx === currentIdx) {
+        stageStatus =
+          rawStatus === 'rejected'
+            ? 'rejected'
+            : rawStatus === 'resubmit_required'
+              ? 'resubmit_required'
+              : 'in_progress';
+      }
+      return {
+        stage: s.stage,
+        stageName: s.name,
+        title: s.name,
+        status: stageStatus,
+        reviewerName: idx < currentIdx ? 'Verified Officer' : 'Assigned Queue',
+        timestamp: idx === 0 ? d.submittedAt : undefined,
+      };
+    });
+
+    const commentsTrail = [
+      ...(Array.isArray(d.remarks)
+        ? d.remarks.map(
+            (r: {
+              id: string;
+              field_key?: string;
+              comment?: string;
+              created_at?: string;
+            }) => ({
+              id: String(r.id),
+              stage: stageLabels[currentIdx].stage,
+              stageName: d.currentStepName || stageLabels[currentIdx].name,
+              reviewerName: 'Reviewing Officer',
+              reviewerRole: 'HEC / University Officer',
+              status:
+                rawStatus === 'resubmit_required'
+                  ? 'resubmit_required'
+                  : 'info',
+              comment: `${r.field_key ? `${r.field_key}: ` : ''}${r.comment || ''}`,
+              timestamp:
+                r.created_at || d.submittedAt || new Date().toISOString(),
+            })
+          )
+        : []),
+    ];
+
+    const docs = Array.isArray(d.documents) ? d.documents : [];
+    const totalAmount = Number(d.billing_payload?.amount_pkr ?? 0);
+
+    return {
+      id: String(d.applicationId || applicationId),
+      trackingId:
+        d.applicationNumber || String(d.applicationId || applicationId),
+      serviceType: deg.degree_program_title || 'Degree Attestation Application',
+      overallStatus:
+        rawStatus === 'submitted'
+          ? 'in_progress'
+          : (rawStatus as OverallApplicationStatus),
+      submittedAt: d.submittedAt || new Date().toISOString(),
+      currentStage: stageLabels[currentIdx].stage,
+      currentStageIndex: currentIdx,
+      totalStages: 4,
+      stages,
+      commentsTrail,
+      rejectionTrails: [],
+      selectedDegrees: [
+        {
+          academicRecordId: String(d.applicationId || applicationId),
+          programTitle:
+            deg.degree_program_title || 'Degree Attestation Application',
+          universityOrBoard:
+            d.university?.name || deg.degree_institute || 'University',
+          passingYear: deg.passing_year || '',
+          rollNumber: deg.degree_roll_number || 'N/A',
+          itemTotal: totalAmount,
+          selectedDocuments: docs.map((doc: UploadedApplicationDocument) => ({
+            id: String(doc.id),
+            type: doc.document_type || 'Document',
+            originalName: doc.original_name || doc.document_type || 'Document',
+            mimeType: doc.mime_type || '',
+            attestOriginal: true,
+            copiesCount: 1,
+          })),
+        },
+      ],
+      challan: {
+        psid: d.billing_payload?.psid || 'N/A',
+        totalAmount,
+      },
+      uploadedDocuments: docs,
+    } as unknown as ApplicationDetail;
+  },
+
+  /**
+   * Download a student's uploaded document from Ceph with Bearer auth.
+   */
+  async downloadStudentDocument(
+    docId: string,
+    fileName: string
+  ): Promise<void> {
+    const res = await sessionFetch(
+      `${getApiBaseUrl()}/documents/${encodeURIComponent(docId)}/download`,
+      { headers: getAuthHeaders() }
+    );
+    if (!res.ok) {
+      throw new Error(`Document download failed: HTTP ${res.status}`);
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName || `document-${docId}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
   },
 
   /**
    * Fetch full submitted application details (degree data, applicant profile, uploaded documents, challan).
    */
-  async getApplicationDetail(applicationId: string): Promise<any> {
+  async getApplicationDetail(
+    applicationId: string
+  ): Promise<ApplicationDossier> {
     if (!applicationId) {
       throw new Error('Application ID is required');
     }
 
-    const res = await fetch(
+    const res = await sessionFetch(
       `${getApiBaseUrl()}/synapark/applications/${encodeURIComponent(applicationId)}`,
       {
         headers: getAuthHeaders(),
@@ -259,8 +563,9 @@ export const portalService = {
     if (query) searchParams.set('search', query);
     if (province) searchParams.set('province', province);
 
-    const res = await fetch(
-      `${getApiBaseUrl()}/pqr/universities?${searchParams.toString()}`
+    const res = await sessionFetch(
+      `${getApiBaseUrl()}/pqr/universities?${searchParams.toString()}`,
+      { headers: getAuthHeaders() }
     );
     if (!res.ok)
       throw new Error(`PQR Universities fetch failed: HTTP ${res.status}`);
@@ -276,7 +581,9 @@ export const portalService = {
       return pqrDataFixture as unknown as PqrMasterData;
     }
 
-    const res = await fetch(`${getApiBaseUrl()}/pqr/master-data`);
+    const res = await sessionFetch(`${getApiBaseUrl()}/pqr/master-data`, {
+      headers: getAuthHeaders(),
+    });
     if (!res.ok)
       throw new Error(`PQR Master Data fetch failed: HTTP ${res.status}`);
     return res.json();
@@ -285,7 +592,9 @@ export const portalService = {
   /**
    * Generate or retrieve 1-Link PSID E-Challan based on selected documents.
    */
-  async createOrGetChallan(payload: CreateChallanPayload): Promise<EChallan> {
+  async createOrGetChallan(
+    payload: CreateChallanPayload | { application_id: string }
+  ): Promise<EChallan & BillingResponseFields> {
     if (isMockMode()) {
       await simulateLatency(200);
 
@@ -293,7 +602,7 @@ export const portalService = {
       let totalAmount = 0;
       const itemsBreakdown = [];
 
-      for (const deg of payload.degrees) {
+      for (const deg of 'degrees' in payload ? payload.degrees : []) {
         for (const doc of deg.selectedDocuments) {
           if (doc.attestOriginal) {
             totalAmount += doc.originalFee;
@@ -329,7 +638,10 @@ export const portalService = {
       const challan: EChallan = {
         challanNumber,
         psid,
-        applicationId: payload.applicationId,
+        applicationId:
+          'applicationId' in payload
+            ? payload.applicationId
+            : payload.application_id,
         studentCnic: '35202-1928374-1',
         studentName: 'Hamza Tariq Malik',
         issueDate: now.toISOString().split('T')[0],
@@ -344,26 +656,38 @@ export const portalService = {
       return challan;
     }
 
-    const res = await fetch(`${getApiBaseUrl()}/billing/challan`, {
+    const res = await sessionFetch(`${getApiBaseUrl()}/billing/challan`, {
       method: 'POST',
       headers: getAuthHeaders(),
       body: JSON.stringify(payload),
     });
-    if (!res.ok)
-      throw new Error(`Challan generation failed: HTTP ${res.status}`);
-    return res.json();
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(
+        json?.message || `Challan generation failed: HTTP ${res.status}`
+      );
+    }
+    return json;
   },
 
   /**
    * Submit payment proof (receipt upload and transaction reference).
    */
   async submitPaidChallan(
-    payload: SubmitPaidChallanPayload
-  ): Promise<{ success: boolean; challan: EChallan }> {
+    payload: SubmitPaidChallanPayload | { psid: string; scenario: string }
+  ): Promise<
+    {
+      success: boolean;
+      challan: EChallan;
+      psid?: string;
+      status?: string;
+    } & BillingResponseFields
+  > {
     if (isMockMode()) {
       await simulateLatency(250);
       const mockChallan: EChallan = {
-        challanNumber: payload.challanNumber,
+        challanNumber:
+          'challanNumber' in payload ? payload.challanNumber : payload.psid,
         psid: '10009823481239102',
         applicationId: '#APP-2024-9981',
         studentCnic: '35202-1928374-1',
@@ -381,17 +705,21 @@ export const portalService = {
         totalAmount: 2700,
         currency: 'PKR',
         status: 'paid',
-        paymentMode: payload.paymentMode,
-        paidReceiptUrl: payload.paidReceiptUrl,
-        paidAt: payload.paidAt,
-        transactionReference: payload.transactionReference,
-        bankBranch: payload.bankBranch,
+        paymentMode: 'paymentMode' in payload ? payload.paymentMode : undefined,
+        paidReceiptUrl:
+          'paidReceiptUrl' in payload ? payload.paidReceiptUrl : undefined,
+        paidAt: 'paidAt' in payload ? payload.paidAt : undefined,
+        transactionReference:
+          'transactionReference' in payload
+            ? payload.transactionReference
+            : undefined,
+        bankBranch: 'bankBranch' in payload ? payload.bankBranch : undefined,
       };
 
       return { success: true, challan: mockChallan };
     }
 
-    const res = await fetch(
+    const res = await sessionFetch(
       `${getApiBaseUrl()}/billing/challan/verify-payment`,
       {
         method: 'POST',
@@ -399,9 +727,13 @@ export const portalService = {
         body: JSON.stringify(payload),
       }
     );
-    if (!res.ok)
-      throw new Error(`Payment submission failed: HTTP ${res.status}`);
-    return res.json();
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(
+        json?.message || `Payment submission failed: HTTP ${res.status}`
+      );
+    }
+    return json;
   },
 
   /**
@@ -438,7 +770,7 @@ export const portalService = {
       return { success: true, application: app };
     }
 
-    const res = await fetch(
+    const res = await sessionFetch(
       `${getApiBaseUrl()}/synapark/applications/${encodeURIComponent(payload.applicationId)}/resubmit`,
       {
         method: 'POST',
@@ -460,10 +792,13 @@ export const portalService = {
     }
 
     try {
-      const res = await fetch(`${getApiBaseUrl()}/synapark/applications/draft`, {
-        headers: getAuthHeaders(),
-        cache: 'no-store',
-      });
+      const res = await sessionFetch(
+        `${getApiBaseUrl()}/synapark/applications/draft`,
+        {
+          headers: getAuthHeaders(),
+          cache: 'no-store',
+        }
+      );
       if (!res.ok) return { success: true, draft: null };
       return res.json();
     } catch {
@@ -485,11 +820,22 @@ export const portalService = {
       };
     }
 
-    const res = await fetch(`${getApiBaseUrl()}/synapark/applications/draft`, {
-      method: 'POST',
-      headers: getAuthHeaders(),
-      body: JSON.stringify(payload),
-    });
+    const res = await sessionFetch(
+      `${getApiBaseUrl()}/synapark/applications/${payload.applicationId && !payload.applicationId.includes('DRAFT') ? encodeURIComponent(payload.applicationId) + '/draft' : 'draft'}`,
+      {
+        method:
+          payload.applicationId && !payload.applicationId.includes('DRAFT')
+            ? 'PATCH'
+            : 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          ...payload,
+          current_step: (payload.stepIndex ?? 0) + 1,
+          degree_details: payload.formData,
+          profile_snapshot: payload.formData,
+        }),
+      }
+    );
 
     if (!res.ok) {
       let errorMessage = `Draft save failed: HTTP ${res.status}`;
@@ -502,11 +848,59 @@ export const portalService = {
       throw new Error(errorMessage);
     }
 
-    return res.json();
+    const json = await res.json();
+    return {
+      ...json,
+      applicationId:
+        json.applicationId || json.data?.id || payload.applicationId || '',
+    };
   },
 
   /**
-   * Submit complete Synapark Attestation application to worker portal.
+   * Upload a real supporting document to Ceph via Laravel backend.
+   */
+  async uploadApplicationDocument(
+    applicationId: string,
+    documentType: string,
+    file: File
+  ): Promise<{
+    success: boolean;
+    data?: {
+      id: string;
+      object_key: string;
+      original_name: string;
+      document_type: string;
+      disk: string;
+    };
+    message?: string;
+  }> {
+    const headers = { ...getAuthHeaders() };
+    delete headers['Content-Type'];
+
+    const formData = new FormData();
+    formData.append('document_type', documentType);
+    formData.append('file', file);
+
+    const res = await sessionFetch(
+      `${getApiBaseUrl()}/synapark/applications/${encodeURIComponent(applicationId)}/documents`,
+      {
+        method: 'POST',
+        headers,
+        body: formData,
+      }
+    );
+
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(
+        json?.message || `Document upload failed: HTTP ${res.status}`
+      );
+    }
+    return json;
+  },
+
+  /**
+   * Submit complete WIRE Attestation application to worker portal.
    */
   async submitApplication(payload: ApplicationSubmitPayload): Promise<{
     success: boolean;
@@ -557,12 +951,12 @@ export const portalService = {
             stage: 'submitted',
             title: 'Application Received & Logged',
             description:
-              'Application submitted via Synapark workflow engine with verified e-challan.',
+              'Application submitted via WIRE workflow engine with verified e-challan.',
             status: 'approved',
             startedAt: now,
             completedAt: now,
             assignedWorker: {
-              name: 'Synapark Ingestion Bot',
+              name: 'WIRE Ingestion Bot',
               role: 'Automated Gateway',
               department: 'HEC Digital Services',
             },
@@ -656,28 +1050,45 @@ export const portalService = {
       };
     }
 
-    const res = await fetch(`${getApiBaseUrl()}/synapark/applications`, {
+    const idempotencyKey =
+      typeof crypto !== 'undefined' && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `submit-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const res = await sessionFetch(`${getApiBaseUrl()}/synapark/applications`, {
       method: 'POST',
-      headers: getAuthHeaders(),
-      body: JSON.stringify(payload),
+      headers: {
+        ...getAuthHeaders(),
+        'Idempotency-Key': idempotencyKey,
+      },
+      body: JSON.stringify({ ...payload, idempotency_key: idempotencyKey }),
     });
     if (!res.ok) {
       let errorMessage = `Application submission failed: HTTP ${res.status}`;
+      const fieldErrors: Record<string, string> = {};
       try {
         const errData = await res.json();
         if (errData?.message) {
           errorMessage = errData.message;
         }
         if (errData?.errors && typeof errData.errors === 'object') {
-          const firstErrList = Object.values(errData.errors)[0];
-          if (Array.isArray(firstErrList) && firstErrList[0]) {
-            errorMessage = `${errorMessage} (${firstErrList[0]})`;
+          for (const [key, value] of Object.entries(errData.errors)) {
+            if (Array.isArray(value) && value[0]) {
+              fieldErrors[key] = String(value[0]);
+            } else if (typeof value === 'string' && value) {
+              fieldErrors[key] = value;
+            }
           }
         }
       } catch {
         // Fallback to generic message
       }
-      throw new Error(errorMessage);
+      const err = new Error(errorMessage) as Error & {
+        fieldErrors?: Record<string, string>;
+      };
+      if (Object.keys(fieldErrors).length > 0) {
+        err.fieldErrors = fieldErrors;
+      }
+      throw err;
     }
     return res.json();
   },
@@ -685,16 +1096,18 @@ export const portalService = {
   /**
    * Fetch active browser sessions from Redis / Keycloak.
    */
-  async getActiveSessions(): Promise<{
-    id: string;
-    deviceType: 'desktop' | 'mobile';
-    os: string;
-    browser: string;
-    title: string;
-    ipAddress: string;
-    isCurrent: boolean;
-    lastActive: string;
-  }[]> {
+  async getActiveSessions(): Promise<
+    {
+      id: string;
+      deviceType: 'desktop' | 'mobile';
+      os: string;
+      browser: string;
+      title: string;
+      ipAddress: string;
+      isCurrent: boolean;
+      lastActive: string;
+    }[]
+  > {
     if (isMockMode()) {
       return [
         {
@@ -711,7 +1124,7 @@ export const portalService = {
     }
 
     try {
-      const res = await fetch(`${getApiBaseUrl()}/student/sessions`, {
+      const res = await sessionFetch(`${getApiBaseUrl()}/student/sessions`, {
         headers: getAuthHeaders(),
       });
       if (!res.ok) return [];
@@ -728,7 +1141,7 @@ export const portalService = {
   async terminateSession(sessionId: string): Promise<boolean> {
     if (isMockMode()) return true;
     try {
-      const res = await fetch(
+      const res = await sessionFetch(
         `${getApiBaseUrl()}/student/sessions/${encodeURIComponent(sessionId)}`,
         {
           method: 'DELETE',

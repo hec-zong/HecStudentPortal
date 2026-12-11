@@ -60,12 +60,12 @@ function DashboardContent() {
     null
   );
   const [isDismissed, setIsDismissed] = React.useState(false);
-  const [liveApplications, setLiveApplications] = React.useState<ApplicationSummary[]>([]);
-  const [isLoadingApps, setIsLoadingApps] = React.useState<boolean>(true);
+  const [liveApplications, setLiveApplications] = React.useState<
+    ApplicationSummary[]
+  >([]);
 
   // Fetch real-time applications directly from API on mount
   const fetchLiveApplications = React.useCallback(() => {
-    setIsLoadingApps(true);
     portalService
       .getApplications()
       .then((apps) => {
@@ -75,9 +75,6 @@ function DashboardContent() {
       })
       .catch((err) => {
         console.warn('Could not fetch live applications:', err);
-      })
-      .finally(() => {
-        setIsLoadingApps(false);
       });
   }, []);
 
@@ -94,18 +91,22 @@ function DashboardContent() {
   const applications: ApplicationSummary[] =
     liveApplications.length > 0
       ? liveApplications
-      : (studentData?.recentApplications || []);
+      : studentData?.recentApplications || [];
   const pendingTasks: PendingTask[] = studentData?.pendingTasks || [];
   const walletItems = studentData?.hecWallet || [];
-  const completionPercentage = studentData?.profileCompletionPercentage ?? (student?.fullName && student?.cnic ? 40 : 0);
+  const completionPercentage =
+    studentData?.profileCompletionPercentage ??
+    (student?.fullName && student?.cnic ? 40 : 0);
 
   const isEmailVerified = Boolean(
     studentData?.isEmailVerified ||
     student?.isEmailVerified ||
-    (typeof window !== 'undefined' && localStorage.getItem('hec_student_email_verified') === 'true')
+    (typeof window !== 'undefined' &&
+      localStorage.getItem('hec_student_email_verified') === 'true')
   );
 
-  const walletConnected = walletItems.length > 0 || Boolean(studentData?.isWalletConnected);
+  const walletConnected =
+    walletItems.length > 0 || Boolean(studentData?.isWalletConnected);
   const walletId = walletConnected
     ? `HEC-WAL-${student?.cnic?.replace(/-/g, '').slice(0, 5) || '00000'}-9821`
     : 'Not Provisioned';
@@ -636,7 +637,7 @@ function DashboardContent() {
                                   size="sm"
                                   onClick={() =>
                                     router.push(
-                                      `/track/${encodeURIComponent(app.id)}`
+                                      `/apply?applicationId=${encodeURIComponent(app.id)}`
                                     )
                                   }
                                   className="h-7 gap-1 bg-amber-500 px-2.5 text-xs font-bold text-black hover:bg-amber-600"
@@ -851,7 +852,10 @@ function DashboardContent() {
                       Verified
                     </Badge>
                   ) : (
-                    <Badge variant="outline" className="border-amber-300 bg-amber-50 text-[10px] text-amber-800">
+                    <Badge
+                      variant="outline"
+                      className="border-amber-300 bg-amber-50 text-[10px] text-amber-800"
+                    >
                       Pending Verification
                     </Badge>
                   )}
@@ -863,7 +867,10 @@ function DashboardContent() {
                       Verified
                     </Badge>
                   ) : (
-                    <Badge variant="outline" className="border-amber-300 bg-amber-50 text-[10px] text-amber-800">
+                    <Badge
+                      variant="outline"
+                      className="border-amber-300 bg-amber-50 text-[10px] text-amber-800"
+                    >
                       Pending Verification
                     </Badge>
                   )}
@@ -877,7 +884,10 @@ function DashboardContent() {
                       Connected
                     </Badge>
                   ) : (
-                    <Badge variant="outline" className="border-amber-300 bg-amber-50 text-[10px] text-amber-800">
+                    <Badge
+                      variant="outline"
+                      className="border-amber-300 bg-amber-50 text-[10px] text-amber-800"
+                    >
                       Not Connected
                     </Badge>
                   )}

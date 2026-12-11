@@ -1,3 +1,4 @@
+import { requiredEnv } from '@/lib/required-env';
 import { sessionFetch } from '@/lib/portal-session';
 import type {
   StudentBootstrapData,
@@ -41,7 +42,10 @@ export function isMockMode(): boolean {
 
 // Configurable API base URL for live backend handoff
 export function getApiBaseUrl(): string {
-  return process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8000/api/v1';
+  return requiredEnv(
+    process.env.NEXT_PUBLIC_API_BASE_URL,
+    'NEXT_PUBLIC_API_BASE_URL'
+  );
 }
 
 // Standard authenticated headers for student requests
@@ -786,22 +790,23 @@ export const portalService = {
   /**
    * Fetch active in-progress draft application for the student.
    */
-  async getActiveDraft(): Promise<ActiveDraftResponse> {
+  async getActiveDraft(applicationId?: string): Promise<ActiveDraftResponse> {
     if (isMockMode()) {
       return { success: true, draft: null };
     }
 
     try {
       const res = await sessionFetch(
-        `${getApiBaseUrl()}/synapark/applications/draft`,
+        `${getApiBaseUrl()}/synapark/applications/${applicationId ? encodeURIComponent(applicationId) : 'draft'}`,
         {
           headers: getAuthHeaders(),
           cache: 'no-store',
         }
       );
-      if (!res.ok) return { success: true, draft: null };
+      if (!res.ok) throw new Error('Application could not be loaded');
       return res.json();
-    } catch {
+    } catch (error) {
+      if (applicationId) throw error;
       return { success: true, draft: null };
     }
   },
@@ -1050,17 +1055,12 @@ export const portalService = {
       };
     }
 
-    const idempotencyKey =
-      typeof crypto !== 'undefined' && crypto.randomUUID
-        ? crypto.randomUUID()
-        : `submit-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const res = await sessionFetch(`${getApiBaseUrl()}/synapark/applications`, {
       method: 'POST',
       headers: {
         ...getAuthHeaders(),
-        'Idempotency-Key': idempotencyKey,
       },
-      body: JSON.stringify({ ...payload, idempotency_key: idempotencyKey }),
+      body: JSON.stringify(payload),
     });
     if (!res.ok) {
       let errorMessage = `Application submission failed: HTTP ${res.status}`;
@@ -1090,7 +1090,12 @@ export const portalService = {
       }
       throw err;
     }
-    return res.json();
+    const result = await res.json();
+    return {
+      ...result,
+      applicationId: result.data?.id ?? result.applicationId,
+      trackingId: result.data?.application_number ?? result.trackingId,
+    };
   },
 
   /**

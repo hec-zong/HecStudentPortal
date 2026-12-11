@@ -189,14 +189,20 @@ export function DynamicFormWizard({
     React.useState<boolean>(false);
   const [paymentError, setPaymentError] = React.useState<string | null>(null);
   const [isRestoringDraft, setIsRestoringDraft] = React.useState(true);
+  const [isRevision, setIsRevision] = React.useState(false);
+  const [revisionNotes, setRevisionNotes] = React.useState('');
 
   // Restore saved in-progress draft from backend if available
   React.useEffect(() => {
     portalService
-      .getActiveDraft()
+      .getActiveDraft(
+        initialDraftId.includes('DRAFT') ? undefined : initialDraftId
+      )
       .then((res) => {
         const rawDraft = res?.draft || res?.data;
         if (res?.success && rawDraft) {
+          if (!['draft', 'resubmit_required'].includes(rawDraft.status))
+            throw new Error('This application cannot be edited.');
           const resolvedId = rawDraft.applicationId || rawDraft.id;
           if (resolvedId) {
             setApplicationId(resolvedId);
@@ -240,7 +246,19 @@ export function DynamicFormWizard({
               : typeof rawDraft.current_step === 'number'
                 ? Math.max(0, rawDraft.current_step - 1)
                 : 0;
-          if (stepIdx >= 0) {
+          if (rawDraft.status === 'resubmit_required') {
+            setIsRevision(true);
+            const notes = (rawDraft.histories ?? [])
+              .filter((h) => h.to_status === 'resubmit_required')
+              .sort((a, b) =>
+                String(b.created_at ?? '').localeCompare(
+                  String(a.created_at ?? '')
+                )
+              )[0]?.notes;
+            setRevisionNotes(notes ?? '');
+            setCurrentStepIndex(0);
+            setMaxUnlockedStepIndex(stepIdx);
+          } else if (stepIdx >= 0) {
             setCurrentStepIndex(stepIdx);
             setMaxUnlockedStepIndex(stepIdx);
           }
@@ -263,9 +281,13 @@ export function DynamicFormWizard({
       })
       .catch((err) => {
         console.warn('Could not fetch active draft:', err);
+        if (!initialDraftId.includes('DRAFT'))
+          setSubmissionError(
+            'Unable to load the selected application. Return to the dashboard and try again.'
+          );
       })
       .finally(() => setIsRestoringDraft(false));
-  }, []);
+  }, [initialDraftId]);
 
   // Prefill verified student identity from session bootstrap
   React.useEffect(() => {
@@ -385,11 +407,16 @@ export function DynamicFormWizard({
       if (
         selectionLocked &&
         (feePolicy?.fields[field] ||
-          Object.values(feePolicy?.upload_fields ?? {}).includes(field))
+          (!isRevision &&
+            Object.values(feePolicy?.upload_fields ?? {}).includes(field)))
       )
         return;
       setFormValues((prev) => {
-        const next = updateAttestationValue(prev, field, value, feePolicy);
+        const next =
+          isRevision &&
+          Object.values(feePolicy?.upload_fields ?? {}).includes(field)
+            ? { ...prev, [field]: value }
+            : updateAttestationValue(prev, field, value, feePolicy);
         if (field === 'degree_institute' && prev[field] !== value) {
           next.degree_campus = '';
         }
@@ -404,7 +431,7 @@ export function DynamicFormWizard({
         return next;
       });
     },
-    [formValues, feePolicy, selectionLocked]
+    [formValues, feePolicy, selectionLocked, isRevision]
   );
 
   const handleSaveDraft = async () => {
@@ -824,8 +851,7 @@ export function DynamicFormWizard({
             <div className="flex justify-between border-b border-[#e5e5e5] pb-2">
               <span className="text-[#666666]">Official Tracking ID:</span>
               <span className="font-mono font-bold text-[#13c2b6]">
-                {submittedResult.trackingId ||
-                  `HEC-SYN-${submittedResult.applicationId?.slice(-6) || '9534'}-ISB`}
+                {submittedResult.trackingId || submittedResult.applicationId}
               </span>
             </div>
             <div className="flex justify-between border-b border-[#e5e5e5] pb-2">
@@ -1126,6 +1152,19 @@ export function DynamicFormWizard({
           </div>
 
           {/* Submission Error Alert */}
+          {isRevision && (
+            <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+              Revision required. Review the officer remarks, correct the
+              application and resubmit. Your existing paid document categories
+              remain fixed; corrected files may be uploaded for the same
+              categories.
+              {revisionNotes && (
+                <p className="mt-2 font-semibold">
+                  Officer instructions: {revisionNotes}
+                </p>
+              )}
+            </div>
+          )}
           {submissionError && (
             <div className="flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-xs text-red-800">
               <AlertCircle className="mt-0.5 size-4 shrink-0 text-red-600" />
@@ -1267,6 +1306,7 @@ export function DynamicFormWizard({
                             return null;
                           const lockedUpload =
                             selectionLocked &&
+                            !isRevision &&
                             Object.values(
                               feePolicy?.upload_fields ?? {}
                             ).includes(field.name);

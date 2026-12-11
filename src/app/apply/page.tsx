@@ -13,7 +13,11 @@ function ApplyContent() {
   return (
     <PortalShell>
       <div className="space-y-6">
-        <DynamicFormWizard serviceId={serviceId} />
+        <DynamicFormWizard
+          key={searchParams.get('applicationId') ?? serviceId}
+          serviceId={serviceId}
+          initialDraftId={searchParams.get('applicationId') ?? undefined}
+        />
       </div>
     </PortalShell>
   );

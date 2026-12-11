@@ -98,9 +98,9 @@ export function ApplicationTrackerView({
       if (isMounted) {
         setApplications(data);
         if (data.length > 0) {
-          if (!selectedAppId || selectedAppId === '#APP-2024-9981') {
-            setSelectedAppId(data[0].id);
-          }
+          setSelectedAppId((previous) =>
+            !previous || previous === '#APP-2024-9981' ? data[0].id : previous
+          );
         } else {
           setSelectedAppId('');
           setActiveAppDetail(null);
@@ -628,6 +628,19 @@ export function ApplicationTrackerView({
                 </div>
               </div>
 
+              {activeAppDetail?.overallStatus === 'resubmit_required' && (
+                <Button
+                  onClick={() =>
+                    router.push(
+                      '/apply?applicationId=' +
+                        encodeURIComponent(activeAppDetail.id)
+                    )
+                  }
+                  className="bg-amber-500 text-black"
+                >
+                  Edit and resubmit application
+                </Button>
+              )}
               {/* Resubmit Success Alert if resolved */}
               {resubmitSuccessMessage && (
                 <div className="flex items-center gap-2.5 rounded-xl border border-[#13c2b6]/30 bg-[#f6fbfe] p-4 text-xs text-black">

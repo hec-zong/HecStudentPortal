@@ -455,6 +455,7 @@ export interface ApplicationSubmitPayload {
 }
 
 export interface ApplicationDraftData {
+  histories?: { to_status?: string; notes?: string; created_at?: string }[];
   degree_details?: Record<string, unknown>;
   documents?: unknown[];
   current_step?: number;
